@@ -17,6 +17,25 @@ const ordered = [...cams.filter((c) => c.imageUrl), ...cams.filter((c) => !c.ima
 const arrow = 'w-11 h-11 flex items-center justify-center bg-ink text-snow hover:bg-forest active:translate-y-px pointer-events-auto';
 ---
 
+<script>
+  // A failed still has nothing to enlarge. Keep the same frame and allow
+  // page.ts to refresh the image even while it is hidden.
+  document.querySelectorAll<HTMLImageElement>('[data-carousel] button[data-open] img').forEach((img) => {
+    const button = img.closest('button');
+    const error = img.closest('figure')?.querySelector('.cam-error');
+    if (!button || !error) return;
+    const setUnavailable = (failed: boolean) => {
+      if (failed) img.loading = 'eager';
+      img.hidden = failed;
+      button.disabled = failed;
+      error.classList.toggle('hidden', !failed);
+    };
+    img.addEventListener('error', () => setUnavailable(true));
+    img.addEventListener('load', () => setUnavailable(false));
+    if (img.complete && !img.naturalWidth) setUnavailable(true);
+  });
+</script>
+
 {
   ordered.length > 0 && (
     <section class="cam-carousel" data-carousel aria-roledescription="carousel" aria-label={`${resort} cameras`}>

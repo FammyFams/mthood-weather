@@ -51,7 +51,7 @@ const describe =
     : 'Profile of Mt. Hood from the south. Snow level forecast unavailable.';
 ---
 
-<figure class="m-0">
+<figure class="m-0 mountain-profile">
   <svg viewBox={`0 0 ${W} ${H}`} class="block w-full h-auto" role="img" aria-label={describe}>
     <defs>
       <clipPath id="ground"><path d={ground} /></clipPath>
@@ -59,7 +59,7 @@ const describe =
     {ticks.map((t) => (
       <g>
         <line x1="0" x2={W} y1={y(t)} y2={y(t)} stroke="#d9dcd3" stroke-width="1" stroke-dasharray="3 5" />
-        <text x={W - 4} y={y(t) - 5} text-anchor="end" class="num" font-size="13" fill="#555d58">
+        <text x={W - 4} y={y(t) - 5} text-anchor="end" class="num profile-tick" font-size="13" fill="#555d58">
           {fmtFt(t)} ft
         </text>
       </g>
@@ -79,7 +79,7 @@ const describe =
       snowNow !== null && (
         <g>
           <line x1="0" x2={W} y1={y(snowNow)} y2={y(snowNow)} stroke="#1f5d7a" stroke-width="2" />
-          <text x="8" y={y(snowNow) - 8} font-size="15" font-weight="650" fill="#1f5d7a">
+          <text class="profile-level" x="8" y={y(snowNow) - 8} font-size="15" font-weight="650" fill="#1f5d7a">
             Snow level ≈ {fmtFt(snowNow)} ft{snowAt ? ` at ${snowAt}` : ''}
           </text>
         </g>
@@ -102,7 +102,7 @@ const describe =
               <rect x={mx - 5} y={y(ft) - 1.5} width="10" height="3" fill="#202522" />
             ))}
             {top !== undefined && (
-              <text x={mx} y={y(top) - 12} text-anchor="middle" font-size="15" font-weight="700" fill="#202522" style="font-stretch:75%">
+              <text class="station-name" x={mx} y={y(top) - 12} text-anchor="middle" font-size="15" font-weight="700" fill="#202522" style={`font-stretch:75%;--below:${y(bottom ?? top) - y(top) + 42}px`}>
                 {m.name}
               </text>
             )}
@@ -112,6 +112,7 @@ const describe =
     }
   </svg>
   <figcaption class="mt-2 text-[0.8125rem] leading-5 text-muted">
+    <slot />
     {snowNow !== null ? (
       <>
         Rain below the line, snow above. Forecast snow level next 24 h:{' '}

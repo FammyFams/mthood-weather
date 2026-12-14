@@ -44,7 +44,7 @@ const snowIn = fc ? (snowNextHours(fc, 24) ?? 0) : 0;
     <meta name="theme-color" content="#203a32" />
     <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
   </head>
-  <body class="min-h-dvh">
+  <body class:list={['min-h-dvh', { 'compare-home': current === base }]}>
     <canvas data-snowfall data-snow-in={snowIn} aria-hidden="true" class="fixed inset-0 w-full h-full pointer-events-none -z-10"></canvas>
     <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:p-3 focus:bg-paper">Skip to report</a>
     <header class="bg-forest text-forest-ink">
