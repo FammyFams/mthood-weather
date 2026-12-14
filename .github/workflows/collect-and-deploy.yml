@@ -1,0 +1,100 @@
+# Collects Mt. Hood conditions about every 15 minutes and redeploys the static site
+# only when the data changed (or the live copy is over an hour old).
+# GitHub runs scheduled jobs late and sometimes skips them; the site never claims real time.
+# Nothing is committed: the last good data is read back from the live site.
+name: Collect and deploy
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *' # off the top of the hour, when GitHub is busiest
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: collect-and-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      deploy: ${{ steps.decide.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Find the Pages URL (skip deploying if Pages is not switched on yet)
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(gh api "repos/${{ github.repository }}/pages" --jq .html_url 2>/dev/null || true)
+          if [ -z "$url" ]; then
+            echo "::notice::GitHub Pages is not enabled (Settings > Pages > Source: GitHub Actions). Building without deploying."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            url="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+          url="${url%/}/"
+          origin=$(node -e "console.log(new URL(process.argv[1]).origin)" "$url")
+          path=$(node -e "console.log(new URL(process.argv[1]).pathname.replace(/\/$/, ''))" "$url")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "origin=$origin" >> "$GITHUB_OUTPUT"
+          echo "base=$path" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        run: npm test
+
+      - name: Collect (each source on its own; failures keep the last good data)
+        run: node scripts/collect.ts --previous "${{ steps.pages.outputs.url }}data/snapshot.json"
+
+      - name: Decide whether to deploy
+        id: decide
+        run: |
+          if [ "${{ steps.pages.outputs.enabled }}" != "true" ]; then
+            echo "deploy=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          result=$(node scripts/changed.ts src/data/snapshot.json "${{ steps.pages.outputs.url }}data/snapshot.json")
+          echo "deploy=${result#changed=}" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        env:
+          SITE_URL: ${{ steps.pages.outputs.origin }}
+          BASE_PATH: ${{ steps.pages.outputs.base }}
+        run: npm run build
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.decide.outputs.deploy == 'true'
+        with:
+          path: dist
+          retention-days: 1
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

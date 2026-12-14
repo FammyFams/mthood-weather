@@ -1,0 +1,107 @@
+@import '@fontsource-variable/archivo/standard.css';
+@import 'tailwindcss';
+
+/*
+ * Mt Hood Weather — tokens.
+ * Style: taste-skill "achromatic ledger" with the brief's palette mapped onto its roles.
+ * Ink on snow paper; colour goes on data (snow in glacier blue), on status, and on the
+ * forest-green masthead, the page's one colour field. Safety orange is reserved for holds
+ * and warnings. One family (Archivo, width axis): condensed for headings, normal for text,
+ * tabular figures for every measurement.
+ */
+@theme {
+  --font-sans: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-snow: #f4f5f0; /* page ground */
+  --color-paper: #ffffff; /* panels */
+  --color-raised: #eceee7; /* one tone step down from the ground */
+  --color-ink: #202522; /* charcoal: text and chrome */
+  --color-muted: #555d58; /* 6.3:1 on snow */
+  --color-line: #d9dcd3; /* panel edges */
+  --color-rule: #e7e9e2; /* row rules */
+  --color-forest: #203a32; /* masthead field */
+  --color-forest-ink: #e9efe9;
+  --color-glacier: #b4ced9; /* forecast snow, pale */
+  --color-ice: #1f5d7a; /* observed snow: the one data hue (7.0:1 on white) */
+  --color-orange: #e76530; /* safety orange: marks only, never text on white */
+  --color-orange-ink: #9a3a10; /* text that means "hold / caution" (6.4:1 on white) */
+
+  /* status: pale tint + dark ink of the same hue */
+  --color-open: #1f6b45;
+  --color-open-bg: #dcefe2;
+  --color-hold: #9a3a10;
+  --color-hold-bg: #fbe3d6;
+  --color-closed: #555d58;
+  --color-closed-bg: #e7e9e2;
+  --color-sched: #1f5d7a;
+  --color-sched-bg: #dde9ee;
+}
+
+@layer base {
+  html {
+    background: var(--color-snow);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ice);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-glacier);
+    color: var(--color-ink);
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 0.18em;
+    text-decoration-thickness: 1px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Condensed editorial heading: the width axis does the work, not a second font. */
+  .display {
+    font-stretch: 68%;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 0.95;
+  }
+  .condensed {
+    font-stretch: 80%;
+  }
+  .num {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+  .label {
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    color: var(--color-muted);
+  }
+  /* Units sit smaller and grey after a figure: 14 in */
+  .unit {
+    font-size: max(0.55em, 0.75rem);
+    font-weight: 500;
+    color: var(--color-muted);
+    margin-left: 0.12em;
+    letter-spacing: 0;
+  }
+  .dash {
+    color: var(--color-muted);
+    font-weight: 400;
+  }
+}

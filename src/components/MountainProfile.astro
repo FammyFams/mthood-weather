@@ -1,0 +1,125 @@
+---
+/**
+ * The page's one element only this site has: Mt. Hood's real south-side skyline (DEM),
+ * with each resort's measuring stations at their published elevations, and the NWS
+ * forecast snow level drawn across it. Ground above the snow level is white; below it,
+ * precipitation falls as rain.
+ */
+import { SKYLINE } from '../lib/skyline.ts';
+import { RESORTS, RESORT_ORDER, type ResortId } from '../lib/resorts.ts';
+import { blocks } from '../lib/data.ts';
+import { snowLevelRange, fmtFt } from '../lib/view.ts';
+import { pacificHour } from '../lib/units.ts';
+
+const W = 1000;
+const H = 320;
+const LON0 = -121.82;
+const LON1 = -121.568;
+const FT0 = 3000;
+const FT1 = 11800;
+const x = (lon: number) => ((lon - LON0) / (LON1 - LON0)) * W;
+const y = (ft: number) => H - ((ft - FT0) / (FT1 - FT0)) * H;
+
+const ridge = SKYLINE.map(([lon, ft], i) => `${i ? 'L' : 'M'}${x(lon).toFixed(1)} ${y(ft).toFixed(1)}`).join(' ');
+const ground = `${ridge} L${W} ${H} L0 ${H} Z`;
+const peak = SKYLINE.reduce((a, b) => (b[1] > a[1] ? b : a));
+
+// Snow level: now (first forecast hour) and the next-24 h range, from both resort grid cells.
+const fc = RESORT_ORDER.map((id) => blocks[`forecast.${id}`]?.data).filter((f) => !!f);
+const nowLevels = fc.map((f) => f.hours[0]?.snowLevelFt).filter((v): v is number => typeof v === 'number');
+const ranges = fc.map((f) => snowLevelRange(f, 24)).filter((r): r is [number, number] => !!r);
+const snowNow = nowLevels.length ? Math.round(nowLevels.reduce((a, b) => a + b, 0) / nowLevels.length / 100) * 100 : null;
+const snowAt = fc[0]?.hours[0]?.time ? pacificHour(fc[0].hours[0].time) : null;
+const lo = ranges.length ? Math.min(...ranges.map((r) => r[0])) : null;
+const hi = ranges.length ? Math.max(...ranges.map((r) => r[1])) : null;
+
+// Each resort's published measuring points, from its own report (not marketing figures).
+function stationsFor(id: ResortId) {
+  const r = blocks[`report.${id}`]?.data;
+  if (!r) return [];
+  const pts = new Map<number, string>();
+  for (const s of r.stations) if (s.elevationFt) pts.set(s.elevationFt, s.name);
+  for (const d of r.snow.depths) if (d.elevationFt && !pts.has(d.elevationFt)) pts.set(d.elevationFt, d.label);
+  return [...pts.entries()].sort((a, b) => a[0] - b[0]);
+}
+const markers = RESORT_ORDER.map((id) => ({ id, lon: RESORTS[id].lon, name: RESORTS[id].shortName, pts: stationsFor(id) }));
+const ticks = [5000, 7000, 9000, 11000];
+const describe =
+  snowNow !== null
+    ? `Profile of Mt. Hood from the south. Forecast snow level about ${fmtFt(snowNow)} feet at ${snowAt ?? 'the current hour'}` +
+      (lo !== null && hi !== null ? `, ranging ${fmtFt(lo)} to ${fmtFt(hi)} feet over the next 24 hours.` : '.')
+    : 'Profile of Mt. Hood from the south. Snow level forecast unavailable.';
+---
+
+<figure class="m-0">
+  <svg viewBox={`0 0 ${W} ${H}`} class="block w-full h-auto" role="img" aria-label={describe}>
+    <defs>
+      <clipPath id="ground"><path d={ground} /></clipPath>
+    </defs>
+    {ticks.map((t) => (
+      <g>
+        <line x1="0" x2={W} y1={y(t)} y2={y(t)} stroke="#d9dcd3" stroke-width="1" stroke-dasharray="3 5" />
+        <text x={W - 4} y={y(t) - 5} text-anchor="end" class="num" font-size="13" fill="#555d58">
+          {fmtFt(t)} ft
+        </text>
+      </g>
+    ))}
+    <!-- ground: rain-wet stone below the snow level, snow above -->
+    <path d={ground} fill="#d5d9cf" />
+    {snowNow !== null && <rect x="0" y="0" width={W} height={y(snowNow)} fill="#ffffff" clip-path="url(#ground)" />}
+    <path d={ridge} fill="none" stroke="#202522" stroke-width="2" stroke-linejoin="round" />
+    {
+      lo !== null && hi !== null && (
+        <g clip-path="url(#ground)">
+          <rect x="0" y={y(hi)} width={W} height={Math.max(2, y(lo) - y(hi))} fill="#b4ced9" opacity="0.45" />
+        </g>
+      )
+    }
+    {
+      snowNow !== null && (
+        <g>
+          <line x1="0" x2={W} y1={y(snowNow)} y2={y(snowNow)} stroke="#1f5d7a" stroke-width="2" />
+          <text x="8" y={y(snowNow) - 8} font-size="15" font-weight="650" fill="#1f5d7a">
+            Snow level ≈ {fmtFt(snowNow)} ft{snowAt ? ` at ${snowAt}` : ''}
+          </text>
+        </g>
+      )
+    }
+    <text x={x(peak[0])} y={y(peak[1]) - 12} text-anchor="middle" font-size="14" font-weight="650" fill="#202522">
+      Mt. Hood 11,249 ft
+    </text>
+    {
+      markers.map((m) => {
+        const mx = x(m.lon);
+        const top = m.pts.at(-1)?.[0];
+        const bottom = m.pts[0]?.[0];
+        return (
+          <g>
+            {top !== undefined && bottom !== undefined && (
+              <line x1={mx} x2={mx} y1={y(top)} y2={y(bottom)} stroke="#202522" stroke-width="3" />
+            )}
+            {m.pts.map(([ft]) => (
+              <rect x={mx - 5} y={y(ft) - 1.5} width="10" height="3" fill="#202522" />
+            ))}
+            {top !== undefined && (
+              <text x={mx} y={y(top) - 12} text-anchor="middle" font-size="15" font-weight="700" fill="#202522" style="font-stretch:75%">
+                {m.name}
+              </text>
+            )}
+          </g>
+        );
+      })
+    }
+  </svg>
+  <figcaption class="mt-2 text-[0.8125rem] leading-5 text-muted">
+    {snowNow !== null ? (
+      <>
+        Rain below the line, snow above. Forecast snow level next 24 h:{' '}
+        <span class="num text-ink">{fmtFt(lo ?? snowNow)}–{fmtFt(hi ?? snowNow)} ft</span>. Ticks mark each resort's
+        measuring stations.
+      </>
+    ) : (
+      'Snow level forecast unavailable.'
+    )}
+  </figcaption>
+</figure>

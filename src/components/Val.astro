@@ -1,0 +1,29 @@
+---
+/**
+ * One measured value. Null renders as a grey dash with "not reported" for screen readers;
+ * a real zero renders as 0. Units sit smaller and grey after the figure.
+ */
+interface Props {
+  value: number | null | undefined;
+  unit?: string | undefined;
+  /** Text for null, read by screen readers and shown on hover. */
+  missing?: string | undefined;
+  class?: string | undefined;
+}
+const { value, unit, missing = 'Not reported', class: cls } = Astro.props;
+const shown = value === null || value === undefined ? null : value.toLocaleString('en-US');
+---
+
+{
+  shown === null ? (
+    <span class:list={['num dash', cls]} title={missing}>
+      <span aria-hidden="true">–</span>
+      <span class="sr-only">{missing}</span>
+    </span>
+  ) : (
+    <span class:list={['num whitespace-nowrap', cls]}>
+      {shown}
+      {unit && <span class="unit">{unit}</span>}
+    </span>
+  )
+}

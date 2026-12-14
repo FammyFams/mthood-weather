@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.astro/
+.taste-skill/
+.env
+.env.*
+*.log
+.DS_Store
+# collector scratch output (live data is never committed; see scripts/collect.ts)
+src/data/snapshot.json

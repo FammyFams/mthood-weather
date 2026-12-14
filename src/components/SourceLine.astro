@@ -1,0 +1,44 @@
+---
+/**
+ * Where a block's numbers came from and how old they are. Says plainly when a source
+ * failed and the figures shown are the last good copy.
+ */
+import type { Block } from '../lib/envelope.ts';
+import { freshness } from '../lib/view.ts';
+import { pacificStamp } from '../lib/units.ts';
+import { snapshot } from '../lib/data.ts';
+
+interface Props {
+  block: Block<unknown> | undefined;
+  /** Label for the source time, e.g. "Report updated". */
+  updatedLabel?: string;
+  class?: string;
+}
+const { block, updatedLabel = 'Updated', class: cls } = Astro.props;
+const now = new Date(snapshot.generatedAt);
+const f = freshness(block);
+const kindWord = block ? { reported: 'Resort report', observed: 'Measured', forecast: 'Forecast' }[block.source.kind] : '';
+---
+
+{
+  block && (
+    <p class:list={['text-[0.8125rem] leading-5 text-muted', cls]}>
+      <span>{kindWord}: </span>
+      <a href={block.source.url} rel="noopener" class="underline decoration-line hover:decoration-ink">
+        {block.source.name}
+      </a>
+      {block.sourceUpdatedAt && (
+        <span class="num">
+          . {updatedLabel} {pacificStamp(block.sourceUpdatedAt, now)}
+        </span>
+      )}
+      {f === 'stale' && (
+        <strong class="block font-semibold text-hold">
+          Couldn't reach this source on the last check
+          {block.collectedAt ? `; showing what it said at ${pacificStamp(block.collectedAt, now)}` : ''}.
+        </strong>
+      )}
+      {f === 'unavailable' && <strong class="block font-semibold text-hold">Not available right now.</strong>}
+    </p>
+  )
+}

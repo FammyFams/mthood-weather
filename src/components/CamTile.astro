@@ -1,0 +1,72 @@
+---
+/**
+ * One resort webcam. The image loads straight from the resort's (or its vendor's) server,
+ * lazily; nothing is copied or stored here. Click to enlarge (a native <dialog>).
+ * Link-only cameras show a link to the official page instead.
+ */
+import type { Camera } from '../lib/schema/resort.ts';
+
+interface Props {
+  cam: Camera;
+  resort: string;
+  /** Larger tile on the cams page. */
+  large?: boolean;
+}
+const { cam, resort } = Astro.props;
+const dialogId = `cam-${cam.id}`;
+---
+
+<figure class="m-0 cam" data-refresh={cam.refresh} data-src={cam.imageUrl ?? undefined}>
+  {
+    cam.imageUrl ? (
+      <button
+        type="button"
+        class="block w-full bg-raised aspect-[16/9] overflow-hidden cursor-zoom-in"
+        data-open={dialogId}
+        aria-label={`Enlarge ${resort} ${cam.name} camera`}
+      >
+        <img
+          src={cam.imageUrl}
+          alt={`${resort} webcam: ${cam.name}`}
+          loading="lazy"
+          decoding="async"
+          referrerpolicy="no-referrer"
+          class="w-full h-full object-cover"
+          width="640"
+          height="360"
+        />
+      </button>
+    ) : (
+      <a
+        href={cam.pageUrl}
+        rel="noopener"
+        class="flex items-center justify-center text-center p-4 bg-raised aspect-[16/9] text-[0.9375rem]"
+      >
+        <span>
+          View {cam.name} on {resort}'s site
+          {cam.linkOnlyReason && <span class="block text-[0.8125rem] text-muted mt-1">{cam.linkOnlyReason}</span>}
+        </span>
+      </a>
+    )
+  }
+  <figcaption class="mt-1 flex items-baseline justify-between gap-3 text-[0.875rem]">
+    <span><span class="font-semibold">{resort}</span> · {cam.name}</span>
+    <a href={cam.pageUrl} rel="noopener" class="text-muted text-[0.8125rem] whitespace-nowrap">Official page</a>
+  </figcaption>
+  <p class="cam-error hidden text-[0.8125rem] text-hold">This camera isn't responding right now.</p>
+  {
+    cam.imageUrl && (
+      <dialog id={dialogId} class="cam-dialog m-auto p-0 bg-ink text-snow max-w-[min(96vw,1600px)] backdrop:bg-ink/80">
+        <img src="" data-full={cam.imageUrl} alt={`${resort} webcam: ${cam.name}, enlarged`} class="block max-h-[85vh] w-auto" />
+        <div class="flex items-center justify-between gap-4 px-3 py-2 text-[0.875rem]">
+          <span>
+            {resort} · {cam.name}
+          </span>
+          <form method="dialog">
+            <button class="px-3 py-1.5 bg-snow text-ink font-semibold">Close</button>
+          </form>
+        </div>
+      </dialog>
+    )
+  }
+</figure>

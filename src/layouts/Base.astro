@@ -1,0 +1,89 @@
+---
+import '../styles/global.css';
+import { snapshot, blocks } from '../lib/data.ts';
+import { snowNextHours } from '../lib/view.ts';
+import { pacificStamp } from '../lib/units.ts';
+
+interface Props {
+  title: string;
+  description: string;
+}
+const { title, description } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const allNav = [
+  { href: base, label: 'Compare' },
+  { href: `${base}timberline/`, label: 'Timberline' },
+  { href: `${base}meadows/`, label: 'Meadows' },
+  { href: `${base}forecast/`, label: 'Forecast' },
+  { href: `${base}cams/`, label: 'Cams' },
+];
+// Only link pages that exist, so a half-built site never links to a 404.
+const built = Object.keys(import.meta.glob('../pages/*/index.astro')).map((p) => p.split('/')[2]);
+const nav = allNav.filter((n) => n.href === base || built.some((b) => n.href === `${base}${b}/`));
+const current = Astro.url.pathname;
+// Background snowfall density follows the next-24 h forecast at Timberline (the higher grid cell).
+const fc = blocks['forecast.timberline']?.data;
+const snowIn = fc ? (snowNextHours(fc, 24) ?? 0) : 0;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+    <meta name="theme-color" content="#203a32" />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+  </head>
+  <body class="min-h-dvh">
+    <canvas data-snowfall data-snow-in={snowIn} aria-hidden="true" class="fixed inset-0 w-full h-full pointer-events-none -z-10"></canvas>
+    <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:p-3 focus:bg-paper">Skip to report</a>
+    <header class="bg-forest text-forest-ink">
+      <div class="mx-auto max-w-[1280px] px-4 sm:px-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 py-3">
+        <a href={base} class="no-underline">
+          <span class="display text-[1.75rem] sm:text-[2rem] block">Mt Hood Weather</span>
+        </a>
+        <nav aria-label="Pages" class="flex gap-4 text-[0.9375rem] font-medium condensed overflow-x-auto">
+          {
+            nav.map((n) => (
+              <a
+                href={n.href}
+                aria-current={current === n.href ? 'page' : undefined}
+                class:list={[
+                  'py-2 no-underline whitespace-nowrap border-b-2',
+                  current === n.href ? 'border-forest-ink' : 'border-transparent hover:border-forest-ink/50',
+                ]}
+              >
+                {n.label}
+              </a>
+            ))
+          }
+        </nav>
+      </div>
+    </header>
+    <p id="page-age" hidden class="bg-hold-bg text-hold font-semibold text-[0.9375rem] px-4 sm:px-6 py-2 text-center"></p>
+    <main id="main" class="mx-auto max-w-[1280px] px-4 sm:px-6 pb-24">
+      <slot />
+    </main>
+    <footer class="border-t border-line">
+      <div class="mx-auto max-w-[1280px] px-4 sm:px-6 py-8 text-sm text-muted space-y-2">
+        <p>
+          Unofficial. Not affiliated with Mt. Hood Meadows or Timberline Lodge. Figures come from each resort's own
+          report and the National Weather Service; always check the resort before you drive.
+        </p>
+        <p class="num">Data checked {pacificStamp(snapshot.generatedAt)} Pacific. Updates run about every 15 minutes, often later.</p>
+      </div>
+    </footer>
+    <script>
+      import '../scripts/page.ts';
+      import '../scripts/snow.ts';
+    </script>
+  </body>
+</html>

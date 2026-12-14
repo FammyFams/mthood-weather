@@ -1,0 +1,401 @@
+---
+import Base from '../layouts/Base.astro';
+import Val from '../components/Val.astro';
+import StatusMark from '../components/StatusMark.astro';
+import SourceLine from '../components/SourceLine.astro';
+import MountainProfile from '../components/MountainProfile.astro';
+import SnowStrip from '../components/SnowStrip.astro';
+import CamCarousel from '../components/CamCarousel.astro';
+import { blocks, snapshot } from '../lib/data.ts';
+import { RESORTS, RESORT_ORDER, type ResortId } from '../lib/resorts.ts';
+import { summarizeOps, snowNextHours, fmtFt } from '../lib/view.ts';
+import { pacificStamp, pacificHour } from '../lib/units.ts';
+import type { ResortReport, Operations } from '../lib/schema/resort.ts';
+import type { PointForecast } from '../lib/schema/forecast.ts';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+
+interface Col {
+  id: ResortId;
+  name: string;
+  report: ResortReport | null;
+  ops: Operations | null;
+  fc: PointForecast | null;
+}
+const cols: Col[] = RESORT_ORDER.map((id) => ({
+  id,
+  name: RESORTS[id].shortName,
+  report: blocks[`report.${id}`]?.data ?? null,
+  ops: blocks[`ops.${id}`]?.data ?? null,
+  fc: blocks[`forecast.${id}`]?.data ?? null,
+}));
+
+// The finding: where the forecast snow level sits against each resort's lowest station.
+const levels = cols.map((c) => c.fc?.hours[0]?.snowLevelFt).filter((v): v is number => typeof v === 'number');
+const snowAt = cols.find((c) => c.fc?.hours[0])?.fc?.hours[0]?.time;
+const snowNow = levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length / 100) * 100 : null;
+function baseOf(c: Col): { ft: number; name: string } | null {
+  const pts = [...(c.report?.stations ?? []).map((s) => ({ ft: s.elevationFt, name: s.name }))].filter(
+    (p): p is { ft: number; name: string } => p.ft !== null,
+  );
+  return pts.sort((a, b) => a.ft - b.ft)[0] ?? null;
+}
+const finding =
+  snowNow === null
+    ? null
+    : cols
+        .map((c) => {
+          const b = baseOf(c);
+          if (!b) return null;
+          return `${b.ft < snowNow ? 'rain' : 'snow'} at ${c.name} (${fmtFt(b.ft)} ft)`;
+        })
+        .filter(Boolean)
+        .join(', ');
+
+const hoursOf = (c: Col): string | null => {
+  if (!c.ops) return null;
+  if (c.ops.hours) return c.ops.hours.replace(/\.$/, '');
+  const hrs = c.ops.lifts.filter((l) => l.status !== 'closed' && l.hours).map((l) => l.hours!);
+  const uniq = [...new Set(hrs)];
+  return uniq.length ? `Lifts ${uniq.slice(0, 2).join(', ')}` : null;
+};
+
+type Row = { label: string; sub?: string; cells: (c: Col) => { v: number | null; unit?: string; note?: string; missing?: string } };
+const snowRows: Row[] = [
+  { label: 'Overnight', cells: (c) => ({ v: c.report?.snow.overnightIn ?? null, unit: 'in' }) },
+  { label: 'Since 5 a.m.', cells: (c) => ({ v: c.report?.snow.since5amIn ?? null, unit: 'in' }) },
+  { label: '24 hours', cells: (c) => ({ v: c.report?.snow.h24In ?? null, unit: 'in' }) },
+  { label: '48 hours', cells: (c) => ({ v: c.report?.snow.h48In ?? null, unit: 'in' }) },
+  { label: '72 hours', cells: (c) => ({ v: c.report?.snow.h72In ?? null, unit: 'in' }) },
+  { label: '7 days', cells: (c) => ({ v: c.report?.snow.d7In ?? null, unit: 'in' }) },
+  { label: 'Season total', cells: (c) => ({ v: c.report?.snow.seasonIn ?? null, unit: 'in' }) },
+  {
+    label: 'Base depth',
+    cells: (c) => {
+      const d = c.report?.snow.depths[0];
+      return { v: d?.inches ?? null, unit: 'in', note: d?.elevationFt ? `at ${fmtFt(d.elevationFt)} ft` : undefined };
+    },
+  },
+  {
+    label: 'Upper depth',
+    cells: (c) => {
+      const ds = c.report?.snow.depths ?? [];
+      const d = ds.length > 1 ? ds.at(-1) : undefined;
+      return { v: d?.inches ?? null, unit: 'in', note: d?.elevationFt ? `at ${fmtFt(d.elevationFt)} ft` : undefined };
+    },
+  },
+];
+const fcRows: Row[] = [
+  { label: 'Next 24 hours', cells: (c) => ({ v: c.fc ? snowNextHours(c.fc, 24) : null, unit: 'in', missing: 'No forecast' }) },
+  { label: 'Next 72 hours', cells: (c) => ({ v: c.fc ? snowNextHours(c.fc, 72) : null, unit: 'in', missing: 'No forecast' }) },
+];
+---
+
+<Base
+  title="Mt. Hood snow report: Meadows and Timberline compared"
+  description="Mt. Hood snow conditions side by side: new snow, depth, lifts open, snow level and forecast for Mt. Hood Meadows and Timberline Lodge, from the resorts' own reports and the National Weather Service."
+>
+  <div class="pt-6 sm:pt-8 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+    <h1 class="display text-[2.25rem] sm:text-[3rem]">Mt. Hood conditions</h1>
+    <p class="num text-[0.875rem] text-muted" data-checked={snapshot.generatedAt}>
+      Checked {pacificStamp(snapshot.generatedAt)}
+    </p>
+  </div>
+  {
+    finding && (
+      <p class="mt-2 text-[1.0625rem] leading-snug max-w-[60ch]">
+        Forecast snow level about <span class="num font-semibold">{fmtFt(snowNow!)} ft</span>{snowAt ? ` at ${pacificHour(snowAt)}` : ''}: {finding}.
+      </p>
+    )
+  }
+
+  <!-- Lead figures: 12 h and 24 h large, 48 h and 72 h smaller, then the 24 h forecast -->
+  <section aria-labelledby="new-snow" class="mt-6 grid grid-cols-2 border-y-2 border-ink">
+    <h2 id="new-snow" class="sr-only">New snow</h2>
+    {
+      cols.map((c, i) => {
+        const s = c.report?.snow;
+        const next24 = c.fc ? snowNextHours(c.fc, 24) : null;
+        const big = [
+          { label: '12 hours', v: s?.h12In ?? null },
+          { label: '24 hours', v: s?.h24In ?? null },
+        ];
+        const small = [
+          { label: '48 h', v: s?.h48In ?? null },
+          { label: '72 h', v: s?.h72In ?? null },
+          ...(s?.since5amIn != null ? [{ label: 'since 5 a.m.', v: s.since5amIn }] : []),
+        ];
+        return (
+          <div class:list={['py-4 sm:py-5', i === 0 ? 'pr-3 sm:pr-6' : 'pl-3 sm:pl-6 border-l border-line']}>
+            <a href={`${base}${c.id}/`} class="display text-[1.5rem] sm:text-[2rem] no-underline hover:underline">
+              {c.name}
+            </a>
+            <dl class="mt-2 grid grid-cols-2 gap-x-3 sm:gap-x-6">
+              {big.map((b) => (
+                <div>
+                  <dt class="text-[0.875rem] text-muted">{b.label}</dt>
+                  <dd class="leading-none">
+                    {b.v === null ? (
+                      <span class="block text-[0.9375rem] text-muted pt-3 pb-2">Not reported</span>
+                    ) : (
+                      <Val value={b.v} unit="in" class="display text-[3rem] sm:text-[4.75rem] text-ice" />
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <dl class="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+              {small.map((m) => (
+                <div class="flex items-baseline gap-1.5">
+                  <dt class="text-[0.875rem] text-muted">{m.label}</dt>
+                  <dd>
+                    <Val value={m.v} unit="in" class="display text-[1.5rem] sm:text-[1.875rem]" />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p class="mt-2 text-[0.9375rem]">
+              <Val value={next24} unit="in" missing="No forecast" class="font-semibold" /> forecast next 24 h
+            </p>
+          </div>
+        );
+      })
+    }
+  </section>
+
+  <section aria-label="Snow level on the mountain" class="mt-6">
+    <MountainProfile />
+  </section>
+
+  <!-- The comparison ledger -->
+  <section aria-labelledby="compare" class="mt-10">
+    <h2 id="compare" class="display text-[1.75rem] sm:text-[2.25rem]">Side by side</h2>
+    <div class="mt-3 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-12 gap-y-8">
+      <table class="w-full text-[0.9375rem]">
+        <caption class="text-left label pb-1">Snow, as each resort reports it</caption>
+        <thead>
+          <tr class="text-left">
+            <th scope="col" class="sr-only">Measure</th>
+            {cols.map((c) => <th scope="col" class="text-right font-semibold condensed pb-1 w-[34%]">{c.name}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {
+            snowRows.map((r) => (
+              <tr class="border-t border-rule">
+                <th scope="row" class="text-left font-normal py-2 pr-2">
+                  {r.label}
+                </th>
+                {cols.map((c) => {
+                  const v = r.cells(c);
+                  return (
+                    <td class="text-right py-2">
+                      <Val value={v.v} unit={v.unit} missing={v.missing} />
+                      {v.note && v.v !== null && <span class="block text-[0.75rem] text-muted num">{v.note}</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+
+      <div class="space-y-8">
+        <table class="w-full text-[0.9375rem]">
+          <caption class="text-left label pb-1">On the hill</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="sr-only">Measure</th>
+              {cols.map((c) => <th scope="col" class="text-right font-semibold condensed pb-1 w-[34%]">{c.name}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="border-t border-rule">
+              <th scope="row" class="text-left font-normal py-2">Lifts open</th>
+              {
+                cols.map((c) => {
+                  const s = c.ops ? summarizeOps(c.ops) : null;
+                  return (
+                    <td class="text-right py-2 num">
+                      {s ? (
+                        <>
+                          {s.liftsOpen}
+                          <span class="unit">of {s.liftsTotal}</span>
+                          {s.liftsScheduled > 0 && (
+                            <span class="block text-[0.75rem] text-sched">{s.liftsScheduled} scheduled</span>
+                          )}
+                          {s.liftsHold > 0 && <span class="block text-[0.75rem] text-hold">{s.liftsHold} on hold</span>}
+                        </>
+                      ) : (
+                        <Val value={null} />
+                      )}
+                    </td>
+                  );
+                })
+              }
+            </tr>
+            <tr class="border-t border-rule">
+              <th scope="row" class="text-left font-normal py-2">Runs open</th>
+              {
+                cols.map((c) => {
+                  const s = c.ops ? summarizeOps(c.ops) : null;
+                  return (
+                    <td class="text-right py-2 num">
+                      {s && s.runsOpen !== null ? (
+                        <>
+                          {s.runsOpen}
+                          <span class="unit">of {s.runsTotal}</span>
+                        </>
+                      ) : (
+                        <Val value={null} missing="The resort doesn't publish run status" />
+                      )}
+                    </td>
+                  );
+                })
+              }
+            </tr>
+            <tr class="border-t border-rule">
+              <th scope="row" class="text-left font-normal py-2">Groomed runs</th>
+              {cols.map((c) => <td class="text-right py-2"><Val value={c.ops ? summarizeOps(c.ops).groomed : null} /></td>)}
+            </tr>
+            <tr class="border-t border-rule">
+              <th scope="row" class="text-left font-normal py-2">Hours</th>
+              {cols.map((c) => <td class="text-right py-2 text-[0.875rem]">{hoursOf(c) ?? <Val value={null} />}</td>)}
+            </tr>
+          </tbody>
+        </table>
+
+        <table class="w-full text-[0.9375rem]">
+          <caption class="text-left label pb-1">Snow forecast, National Weather Service</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="sr-only">Window</th>
+              {cols.map((c) => <th scope="col" class="text-right font-semibold condensed pb-1 w-[34%]">{c.name}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {
+              fcRows.map((r) => (
+                <tr class="border-t border-rule">
+                  <th scope="row" class="text-left font-normal py-2">{r.label}</th>
+                  {cols.map((c) => {
+                    const v = r.cells(c);
+                    return (
+                      <td class="text-right py-2">
+                        <Val value={v.v} unit={v.unit} missing={v.missing} />
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))
+            }
+            <tr class="border-t border-rule">
+              <th scope="row" class="text-left font-normal py-2">Forecast for</th>
+              {
+                cols.map((c) => (
+                  <td class="text-right py-2 text-[0.8125rem] text-muted num">
+                    {c.fc?.gridElevationFt ? `${fmtFt(c.fc.gridElevationFt)} ft grid cell` : '–'}
+                  </td>
+                ))
+              }
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="week" class="mt-12">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-4">
+      <h2 id="week" class="display text-[1.75rem] sm:text-[2.25rem]">Snow this week</h2>
+      <a href={`${base}forecast/`} class="text-[0.9375rem]">Hourly forecast</a>
+    </div>
+    <div class="mt-3 grid gap-8 md:grid-cols-2">
+      {cols.map((c) => <SnowStrip name={RESORTS[c.id].name} forecast={c.fc} />)}
+    </div>
+    <SourceLine block={blocks['forecast.timberline']} updatedLabel="Issued" class="mt-3" />
+  </section>
+
+  <section aria-labelledby="lifts" class="mt-12">
+    <h2 id="lifts" class="display text-[1.75rem] sm:text-[2.25rem]">Lifts</h2>
+    <div class="mt-3 grid gap-8 md:grid-cols-2">
+      {
+        cols.map((c) => (
+          <div>
+            <h3 class="condensed font-bold text-[1.125rem]">
+              <a href={`${base}${c.id}/`} class="no-underline hover:underline">{RESORTS[c.id].name}</a>
+            </h3>
+            {c.ops ? (
+              <ul class="mt-1">
+                {c.ops.lifts.map((l) => (
+                  <li class="flex items-baseline justify-between gap-3 border-t border-rule py-2 text-[0.9375rem]">
+                    <span class="min-w-0">
+                      {l.name}
+                      {l.note && <span class="block text-[0.8125rem] text-muted">{l.note}</span>}
+                    </span>
+                    <span class="text-right text-[0.875rem]">
+                      <StatusMark status={l.status} text={l.statusText} />
+                      {l.hours && l.status !== 'closed' && <span class="block num text-[0.75rem] text-muted">{l.hours}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p class="text-muted mt-2">Lift status unavailable.</p>
+            )}
+            <SourceLine block={blocks[`ops.${c.id}`]} class="mt-2" />
+          </div>
+        ))
+      }
+    </div>
+  </section>
+
+  <section aria-labelledby="cams" class="mt-12">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-4">
+      <h2 id="cams" class="display text-[1.75rem] sm:text-[2.25rem]">Cams</h2>
+      <a href={`${base}cams/`} class="text-[0.9375rem]">All cameras</a>
+    </div>
+    <div class="mt-3 grid gap-4 sm:grid-cols-2">
+      {
+        cols.map((c) => {
+          const cams = blocks[`cams.${c.id}`]?.data ?? [];
+          return cams.length ? (
+            <CamCarousel cams={cams} resort={RESORTS[c.id].shortName} />
+          ) : (
+            <p class="text-muted">{RESORTS[c.id].shortName} cameras unavailable right now.</p>
+          );
+        })
+      }
+    </div>
+  </section>
+
+  <section aria-labelledby="words" class="mt-12">
+    <h2 id="words" class="display text-[1.75rem] sm:text-[2.25rem]">From the resorts</h2>
+    <div class="mt-3 grid gap-8 md:grid-cols-2">
+      {
+        cols.map((c) => (
+          <article>
+            <h3 class="condensed font-bold text-[1.125rem]">{RESORTS[c.id].name}</h3>
+            {c.report?.snow.surface && (
+              <p class="mt-2">
+                <span class="font-semibold">Surface: </span>
+                {c.report.snow.surface}
+              </p>
+            )}
+            {c.report?.bulletin.slice(0, 4).map((p) => (
+              <p class="mt-2">{p}</p>
+            ))}
+            {c.report?.roads && (
+              <p class="mt-2">
+                <span class="font-semibold">Roads: </span>
+                {c.report.roads}
+              </p>
+            )}
+            <SourceLine block={blocks[`report.${c.id}`]} updatedLabel="Report updated" class="mt-3" />
+          </article>
+        ))
+      }
+    </div>
+  </section>
+</Base>

@@ -1,0 +1,36 @@
+---
+/**
+ * Operational status as shape + word, never colour alone (ski-patrol sign logic):
+ * open = filled square, scheduled = outlined square, on hold = bar, closed = cross, unknown = ?
+ */
+import type { OpStatus } from '../lib/schema/resort.ts';
+import { STATUS_LABEL } from '../lib/view.ts';
+
+interface Props {
+  status: OpStatus;
+  /** The resort's own wording, shown when it says more than our label. */
+  text?: string | null;
+  compact?: boolean;
+}
+const { status, text, compact = false } = Astro.props;
+const label = STATUS_LABEL[status];
+const words = text && text.toLowerCase() !== label.toLowerCase() ? text : label;
+const color = {
+  open: 'text-open',
+  scheduled: 'text-sched',
+  hold: 'text-hold',
+  closed: 'text-closed',
+  unknown: 'text-closed',
+}[status];
+---
+
+<span class:list={['inline-flex items-center gap-1.5 whitespace-nowrap', color]}>
+  <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true" class="shrink-0">
+    {status === 'open' && <rect x="0.5" y="0.5" width="10" height="10" fill="currentColor" />}
+    {status === 'scheduled' && <rect x="1" y="1" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2" />}
+    {status === 'hold' && <rect x="0" y="3.5" width="11" height="4" fill="#e76530" />}
+    {status === 'closed' && <path d="M1.5 1.5l8 8M9.5 1.5l-8 8" stroke="currentColor" stroke-width="2" />}
+    {status === 'unknown' && <circle cx="5.5" cy="5.5" r="4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2" />}
+  </svg>
+  {compact ? <span class="sr-only">{words}</span> : <span>{words}</span>}
+</span>
