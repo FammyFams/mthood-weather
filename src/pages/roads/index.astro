@@ -1,0 +1,140 @@
+---
+import Base from '../../layouts/Base.astro';
+import CamTile from '../../components/CamTile.astro';
+import SourceLine from '../../components/SourceLine.astro';
+import Val from '../../components/Val.astro';
+import { blocks } from '../../lib/data.ts';
+import { pacificStamp } from '../../lib/units.ts';
+import { RESORT_ORDER, RESORTS } from '../../lib/resorts.ts';
+import { freshness } from '../../lib/view.ts';
+
+const roadBlock = blocks.roads;
+const roads = roadBlock?.data;
+const roadFreshness = freshness(roadBlock);
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+
+<Base
+  title="Mt. Hood road conditions: US 26 and OR 35"
+  description="ODOT TripCheck road conditions and cameras for US 26 at Government Camp and OR 35 at Mt. Hood Meadows."
+>
+  <div class="pt-6 sm:pt-8">
+    <h1 class="display text-[2.25rem] sm:text-[3rem]">Mt. Hood road conditions</h1>
+    <p class="mt-2 max-w-[62ch] text-[1.0625rem] leading-snug">US 26 at Government Camp and OR 35 at Bennett Pass / Mt. Hood Meadows.</p>
+  </div>
+
+  <section aria-labelledby="odot-roads" class="mt-8">
+    <h2 id="odot-roads" class="display text-[1.75rem] sm:text-[2.25rem]">On the road</h2>
+    {
+      roads ? (
+        <>
+          {roadFreshness === 'stale' && (
+            <p class="mt-3 border-l-4 border-hold bg-raised px-4 py-3 font-semibold leading-snug">
+              Road conditions could not be refreshed. Restrictions below are last reported; check <a href="https://www.tripcheck.com/" rel="noopener" class="underline decoration-line hover:decoration-ink">TripCheck</a> before traveling.
+            </p>
+          )}
+          {roads.closureEvents.length > 0 && (
+            <div class="mt-4 border-t-2 border-hold pt-3">
+              <h3 class="condensed text-[1.375rem] font-bold">Closures and restrictions</h3>
+              <div class="mt-2 grid gap-4 md:grid-cols-2">
+                {roads.closureEvents.map((event) => (
+                  <article class="border-t border-rule pt-3">
+                    <p class="font-semibold">{event.impact}</p>
+                    <p class="text-muted">{event.segment}</p>
+                    {event.details && <p class="mt-2 leading-snug">{event.details}</p>}
+                    <p class="mt-2 text-[0.8125rem] text-muted">{event.updatedAt ? `ODOT updated ${pacificStamp(event.updatedAt)}` : 'ODOT did not report an update time.'}</p>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+          <div class="mt-3 grid gap-x-12 gap-y-8 md:grid-cols-2">
+            {roads.segments.map((segment) => (
+            <article class="border-t-2 border-ink pt-3">
+              <h3 class="condensed text-[1.375rem] font-bold">{segment.highway}</h3>
+              <p class="mt-1 text-muted">{segment.segment}</p>
+              <p class="text-[0.875rem] text-muted">{segment.station}</p>
+              <dl class="mt-4 text-[0.9375rem]">
+                <div class="flex items-baseline justify-between gap-4 border-t border-rule py-2">
+                  <dt>Pavement</dt>
+                  <dd class="text-right font-semibold">{segment.pavement ?? <Val value={null} />}</dd>
+                </div>
+                <div class="border-t-2 border-ink py-3">
+                  <dt>{roadFreshness === 'stale' ? 'Chain restrictions — last reported' : 'Chain restrictions'}</dt>
+                  <dd class="mt-1 text-[1.125rem] font-semibold leading-snug">
+                    {segment.chains ?? <><span>Restrictions unknown — </span><a href="https://www.tripcheck.com/" rel="noopener" class="underline decoration-line hover:decoration-ink">check TripCheck</a></>}
+                  </dd>
+                </div>
+                <div class="flex items-baseline justify-between gap-4 border-t border-rule py-2">
+                  <dt>Air temperature</dt>
+                  <dd><Val value={segment.airTempF} unit="°F" /></dd>
+                </div>
+                <div class="flex items-baseline justify-between gap-4 border-t border-rule py-2">
+                  <dt>New snow</dt>
+                  <dd><Val value={segment.newSnowIn} unit="in" /></dd>
+                </div>
+                <div class="flex items-baseline justify-between gap-4 border-t border-rule py-2">
+                  <dt>Roadside snow</dt>
+                  <dd><Val value={segment.roadsideSnowIn} unit="in" /></dd>
+                </div>
+              </dl>
+              <p class="mt-3 num text-[0.8125rem] text-muted">{segment.updatedAt ? `ODOT updated ${pacificStamp(segment.updatedAt)}` : 'ODOT did not report an update time.'}</p>
+            </article>
+            ))}
+          </div>
+        </>
+      ) : (
+        <p class="mt-3 border-t border-rule py-4 text-muted">ODOT road conditions are not available right now.</p>
+      )
+    }
+    <SourceLine block={roadBlock} updatedLabel="Latest station update" class="mt-4" />
+  </section>
+
+  <section aria-labelledby="road-cams" class="mt-12">
+    <h2 id="road-cams" class="display text-[1.75rem] sm:text-[2.25rem]">ODOT road cameras</h2>
+    {
+      roads?.cameras.length ? (
+        <div class="mt-3 grid gap-6 sm:grid-cols-2">
+          {roads.cameras.map((camera) => (
+            <div>
+              <CamTile cam={camera} resort="ODOT" />
+              <p class="mt-1 text-[0.8125rem] text-muted">Camera courtesy of ODOT</p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p class="mt-3 border-t border-rule py-4 text-muted">ODOT cameras are not available right now.</p>
+      )
+    }
+  </section>
+
+  <section aria-labelledby="resort-road-notes" class="mt-12">
+    <h2 id="resort-road-notes" class="display text-[1.75rem] sm:text-[2.25rem]">From the resorts</h2>
+    <div class="mt-3 grid gap-x-12 gap-y-6 md:grid-cols-2">
+      {RESORT_ORDER.map((id) => {
+        const report = blocks[`report.${id}`]?.data;
+        return (
+          <article class="border-t border-rule pt-3">
+            <h3 class="condensed text-[1.125rem] font-bold">{RESORTS[id].name}</h3>
+            <p class="mt-2">
+              {report
+                ? report.roads ?? <span class="text-muted">The resort has not reported a road note.</span>
+                : <span class="text-muted">Resort road report unavailable.</span>}
+            </p>
+            <SourceLine block={blocks[`report.${id}`]} updatedLabel="Report updated" class="mt-3" />
+          </article>
+        );
+      })}
+    </div>
+  </section>
+
+  <section aria-labelledby="road-links" class="mt-12">
+    <h2 id="road-links" class="display text-[1.75rem] sm:text-[2.25rem]">Before you go</h2>
+    <ul class="mt-3 border-t border-rule text-[1rem]">
+      <li class="border-b border-rule"><a href="https://www.tripcheck.com/" rel="noopener" class="flex min-h-[44px] items-center py-3 underline decoration-line hover:decoration-ink">TripCheck: Oregon road conditions, closures, cameras and chain laws</a></li>
+      <li class="border-b border-rule"><a href="https://nwac.us/avalanche-forecast/#/mt-hood" rel="noopener" class="flex min-h-[44px] items-center py-3 underline decoration-line hover:decoration-ink">NWAC Mt. Hood avalanche forecast</a></li>
+      <li class="border-b border-rule"><a href={`${base}timberline/`} class="flex min-h-[44px] items-center py-3 underline decoration-line hover:decoration-ink">Timberline Lodge conditions</a></li>
+      <li class="border-b border-rule"><a href={`${base}meadows/`} class="flex min-h-[44px] items-center py-3 underline decoration-line hover:decoration-ink">Mt. Hood Meadows conditions</a></li>
+    </ul>
+  </section>
+</Base>

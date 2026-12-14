@@ -107,18 +107,67 @@ function initCarousels() {
 }
 
 function initPageAge() {
-  const el = document.querySelector<HTMLElement>('[data-checked]');
+  // The banner carries the snapshot time on every page (Base.astro).
   const banner = document.getElementById('page-age');
-  const iso = el?.dataset['checked'];
+  const iso = banner?.dataset['checked'];
   if (!iso || !banner) return;
-  const mins = (Date.now() - Date.parse(iso)) / 60_000;
-  if (mins > STALE_PAGE_MIN) {
+  const check = () => {
+    const mins = (Date.now() - Date.parse(iso)) / 60_000;
+    if (mins <= STALE_PAGE_MIN) return;
     const h = Math.round(mins / 60);
     banner.textContent = `These numbers were last checked ${h < 2 ? 'over an hour' : `${h} hours`} ago. Reload, or check the resorts' own pages.`;
     banner.hidden = false;
+  };
+  check();
+  // A tab left open overnight must still warn: recheck every minute and on return.
+  setInterval(check, 60_000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) check();
+  });
+}
+
+/**
+ * Instagram: each resort's own profile embed (instagram.com/<handle>/embed/) shows its newest
+ * posts, served by Instagram. Nothing loads until the visitor asks; the choice is remembered.
+ */
+function initInstagram() {
+  const button = document.querySelector<HTMLButtonElement>('[data-ig-load]');
+  const note = document.querySelector<HTMLElement>('[data-ig-note]');
+  const slots = [...document.querySelectorAll<HTMLElement>('[data-ig]')];
+  if (!button || slots.length === 0) return;
+  const KEY = 'mthw-instagram';
+  const load = () => {
+    for (const slot of slots) {
+      if (slot.querySelector('iframe')) continue;
+      const frame = document.createElement('iframe');
+      frame.src = `https://www.instagram.com/${slot.dataset['ig']}/embed/`;
+      frame.title = `Latest Instagram posts from ${slot.dataset['igName'] ?? 'the resort'}`;
+      frame.loading = 'lazy';
+      frame.referrerPolicy = 'no-referrer-when-downgrade';
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+      frame.className = 'block w-full h-[640px] border-0';
+      slot.append(frame);
+      slot.hidden = false;
+    }
+    button.hidden = true;
+    if (note) note.textContent = 'Latest posts from Instagram. Tap a post to open it there.';
+  };
+  button.addEventListener('click', () => {
+    try {
+      localStorage.setItem(KEY, '1');
+    } catch {
+      /* private mode: load anyway, just don't remember */
+    }
+    load();
+  });
+  try {
+    if (localStorage.getItem(KEY) === '1') load();
+  } catch {
+    /* storage blocked: wait for the button */
   }
 }
 
 initCams();
+initInstagram();
 initCarousels();
 initPageAge();

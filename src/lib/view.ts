@@ -44,11 +44,16 @@ export function summarizeOps(ops: Operations): OpsSummary {
   };
 }
 
-/** Snow forecast for the next n hours from the grid, or null when the grid has no snow series. */
+/** Snow forecast for the next n hours, only when every requested hour has a snowfall value. */
 export function snowNextHours(f: PointForecast, hours: number): number | null {
   const vals = f.hours.slice(0, hours).map((h) => h.snowIn);
-  if (vals.every((v) => v === null)) return null;
-  return Math.round(vals.reduce<number>((a, b) => a + (b ?? 0), 0) * 10) / 10;
+  if (vals.length !== hours) return null;
+  let total = 0;
+  for (const value of vals) {
+    if (value === null) return null;
+    total += value;
+  }
+  return Math.round(total * 10) / 10;
 }
 
 export function snowLevelRange(f: PointForecast, hours: number): [number, number] | null {

@@ -10,7 +10,7 @@
 import { z } from 'astro/zod';
 
 /** Who published the number. Resort-reported and third-party figures are never mixed. */
-export const Publisher = z.enum(['resort', 'government', 'nonprofit']);
+export const Publisher = z.enum(['resort', 'government', 'nonprofit', 'third-party']);
 export type Publisher = z.infer<typeof Publisher>;
 
 /** Observed (measured), reported (a resort's own report), or forecast. */

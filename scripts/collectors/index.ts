@@ -10,6 +10,9 @@ import { RESORTS } from '../../src/lib/resorts.ts';
 import { collectAlerts, collectPointForecast } from './nws.ts';
 import { collectMeadows } from './meadows.ts';
 import { collectTimberline } from './timberline.ts';
+import { collectSnotel } from './snotel.ts';
+import { collectRoads, TRIPCHECK_URL } from './roads.ts';
+import { collectFreezing } from './freezing.ts';
 
 export interface Collector {
   name: string;
@@ -85,5 +88,26 @@ export const COLLECTORS: Collector[] = [
       alerts: nwsSource('nws-alerts', 'National Weather Service alerts', 'https://alerts.weather.gov/'),
     },
     run: async () => ({ alerts: await collectAlerts(45.3311, -121.69) }),
+  },
+  {
+    name: 'snotel',
+    blocks: {
+      snotel: { id: 'nrcs-snotel', name: 'USDA NRCS SNOTEL', publisher: 'government', kind: 'observed', url: 'https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=651' },
+    },
+    run: async () => ({ snotel: await collectSnotel() }),
+  },
+  {
+    name: 'roads',
+    blocks: {
+      roads: { id: 'odot-tripcheck-roads', name: 'ODOT TripCheck road conditions', publisher: 'government', kind: 'observed', url: TRIPCHECK_URL },
+    },
+    run: async () => ({ roads: await collectRoads() }),
+  },
+  {
+    name: 'freezing',
+    blocks: {
+      freezing: { id: 'open-meteo-freezing', name: 'Weather data by Open-Meteo.com, CC BY 4.0', publisher: 'third-party', kind: 'forecast', url: 'https://open-meteo.com/' },
+    },
+    run: async () => ({ freezing: await collectFreezing() }),
   },
 ];

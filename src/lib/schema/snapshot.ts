@@ -2,6 +2,7 @@ import { z } from 'astro/zod';
 import { blockSchema } from '../envelope.ts';
 import { PointForecast, WeatherAlerts } from './forecast.ts';
 import { ResortReport, Operations, Cameras } from './resort.ts';
+import { FreezingForecast, RoadConditions, SnotelStations } from './conditions.ts';
 
 export const SCHEMA_VERSION = 1;
 
@@ -16,6 +17,9 @@ export const SnapshotBlocksSchema = z.object({
   'report.meadows': blockSchema(ResortReport).optional(),
   'ops.meadows': blockSchema(Operations).optional(),
   'cams.meadows': blockSchema(Cameras).optional(),
+  snotel: blockSchema(SnotelStations).optional(),
+  roads: blockSchema(RoadConditions).optional(),
+  freezing: blockSchema(FreezingForecast).optional(),
 });
 export type SnapshotBlocks = z.infer<typeof SnapshotBlocksSchema>;
 export type BlockKey = keyof SnapshotBlocks;
