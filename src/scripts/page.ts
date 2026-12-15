@@ -1,3 +1,5 @@
+import { newerReport } from '../lib/refresh.ts';
+
 /**
  * The site's only client script.
  * - Webcams: enlarge in a <dialog>, show an error line if an image fails, and refresh
@@ -121,8 +123,33 @@ function initPageAge() {
   check();
   // A tab left open overnight must still warn: recheck every minute and on return.
   setInterval(check, 60_000);
+  let pending = false;
+  const poll = async () => {
+    if (pending || document.hidden || document.querySelector('dialog[open]')) return;
+    pending = true;
+    try {
+      const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+      const response = await fetch(base + 'data/checked.json?t=' + Math.floor(Date.now() / REFRESH_MS), {
+        cache: 'no-store', signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) return;
+      const { generatedAt } = await response.json();
+      if (!newerReport(iso, generatedAt) || document.hidden || document.querySelector('dialog[open]')) return;
+      const url = new URL(location.href);
+      url.searchParams.set('checked', String(Date.parse(generatedAt)));
+      if (url.href !== location.href) location.replace(url);
+    } catch {
+      // Keep the current report and its age warning while offline.
+    } finally {
+      pending = false;
+    }
+  };
+  setInterval(poll, REFRESH_MS);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) check();
+    if (!document.hidden) {
+      check();
+      void poll();
+    }
   });
 }
 
