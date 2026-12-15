@@ -8,17 +8,11 @@ on:
   schedule:
     - cron: '7,22,37,52 * * * *' # off the top of the hour, when GitHub is busiest
   workflow_dispatch:
-    inputs:
-      backup:
-        description: Only collect if the published check is at least 30 minutes old
-        type: boolean
-        default: false
   push:
     branches: [main]
 
 permissions:
   contents: read
-  pages: read
 
 concurrency:
   group: collect-and-deploy
@@ -37,6 +31,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - run: npm ci
 
       - name: Find the Pages URL (skip deploying if Pages is not switched on yet)
         id: pages
@@ -58,24 +54,13 @@ jobs:
           echo "origin=$origin" >> "$GITHUB_OUTPUT"
           echo "base=$path" >> "$GITHUB_OUTPUT"
 
-      - name: Check published weather before a backup collection
-        if: inputs.backup
-        id: backup
-        run: node scripts/backup.ts "${{ steps.pages.outputs.url }}" >> "$GITHUB_OUTPUT"
-
-      - run: npm ci
-        if: steps.backup.outputs.due != 'false'
-
       - name: Test
-        if: steps.backup.outputs.due != 'false'
         run: npm test
 
       - name: Collect (each source on its own; failures keep the last good data)
-        if: steps.backup.outputs.due != 'false'
         run: node scripts/collect.ts --previous "${{ steps.pages.outputs.url }}data/snapshot.json"
 
       - name: Decide whether to deploy
-        if: steps.backup.outputs.due != 'false'
         id: decide
         run: |
           if [ "${{ steps.pages.outputs.enabled }}" != "true" ]; then
@@ -88,7 +73,6 @@ jobs:
           echo "deploy=${result#changed=}" >> "$GITHUB_OUTPUT"
 
       - name: Build
-        if: steps.decide.outputs.deploy == 'true'
         env:
           SITE_URL: ${{ steps.pages.outputs.origin }}
           BASE_PATH: ${{ steps.pages.outputs.base }}
