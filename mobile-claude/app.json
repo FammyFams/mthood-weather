@@ -11,9 +11,27 @@
     "ios": {
       "bundleIdentifier": "com.fammyfams.hoodsnowline",
       "supportsTablet": false,
-      "config": { "usesNonExemptEncryption": false }
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
-    "plugins": ["expo-router", "expo-font"],
-    "extra": { "eas": { "projectId": "b38ca0f9-3806-4f69-aac2-4ad733fbfefe" } }
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-image",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#18323f",
+          "image": "./assets/icon.png",
+          "imageWidth": 140
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "b38ca0f9-3806-4f69-aac2-4ad733fbfefe"
+      }
+    }
   }
 }

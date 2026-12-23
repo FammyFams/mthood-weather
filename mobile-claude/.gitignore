@@ -43,3 +43,6 @@ yarn-error.*
 # Regenerated from the website during installation
 /src/model/
 credentials.json
+
+# worker briefs
+/.briefs/
