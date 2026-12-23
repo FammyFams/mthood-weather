@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Hood Snowline",
+    "slug": "mthood-weather",
+    "scheme": "hoodsnowline",
+    "owner": "m4zheng",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.fammyfams.hoodsnowline",
+      "supportsTablet": false,
+      "config": { "usesNonExemptEncryption": false }
+    },
+    "plugins": ["expo-router", "expo-font"],
+    "extra": { "eas": { "projectId": "b38ca0f9-3806-4f69-aac2-4ad733fbfefe" } }
+  }
+}

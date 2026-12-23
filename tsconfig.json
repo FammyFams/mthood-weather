@@ -6,6 +6,7 @@
   ],
   "exclude": [
     "mobile",
+    "mobile-claude",
     "dist",
     "node_modules",
     ".taste-skill"
