@@ -6,6 +6,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { agoText, freshness } from './derive';
 import type { Block } from './model/envelope';
 import type { Difficulty, OpStatus } from './model/schema/resort';
+import { pacificStamp } from './model/units';
 import { useReport } from './store';
 import type { Snapshot } from './snapshot';
 import { font, GUTTER, useTheme } from './theme';
@@ -203,5 +204,8 @@ export function TrailMark({ difficulty }: { difficulty: Difficulty | null }) {
   );
 }
 
+/** A Pacific time for the middle of a sentence: "yesterday, 8:39 PM". */
+export const inSentence = (time: string, now: number) =>
+  pacificStamp(time, new Date(now)).replace(/^(Today|Yesterday)/, word => word.toLowerCase());
 export const inches = (v: number | null | undefined) => (v == null ? 'Not reported' : `${v}″`);
 export const feet = (v: number) => `${v.toLocaleString('en-US')} ft`;

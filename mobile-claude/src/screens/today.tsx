@@ -1,8 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { chainRule, freshness, liftLine, snowTotal, upcoming } from '../derive';
-import { openLink, RESORT_IDS, RESORT_NAME, Section, T, tap, TextButton, type ResortId } from '../kit';
-import { pacificStamp } from '../model/units';
+import { inSentence, openLink, RESORT_IDS, RESORT_NAME, Section, T, tap, TextButton, type ResortId } from '../kit';
 import { MountainHero } from '../mountain';
 import type { Snapshot } from '../snapshot';
 import { useReport } from '../store';
@@ -31,12 +30,12 @@ function Alerts({ report }: { report: Snapshot }) {
     return <View style={{ padding: GUTTER }}><T kind="small" tone="hold">Weather alerts could not be checked. See weather.gov before you go.</T></View>;
   }
   return alerts.map(a => {
-    const starts = a.onset && Date.parse(a.onset) > now ? `From ${pacificStamp(a.onset, new Date(now))}` : 'In effect now';
+    const starts = a.onset && Date.parse(a.onset) > now ? `From ${inSentence(a.onset, now)}` : 'In effect now';
     return (
       <Pressable key={a.id} accessibilityRole="link" onPress={() => openLink(ALERTS_PAGE)}
         style={({ pressed }) => ({ backgroundColor: c.notice, paddingHorizontal: GUTTER, paddingVertical: 14, opacity: pressed ? 0.7 : 1 })}>
         <T kind="strong" style={{ color: c.noticeInk }}>{a.event}</T>
-        <T kind="small" style={{ color: c.noticeInk }}>{starts}{a.ends ? ` until ${pacificStamp(a.ends, new Date(now))}` : ''}. Read it at weather.gov</T>
+        <T kind="small" style={{ color: c.noticeInk }}>{starts}{a.ends ? ` until ${inSentence(a.ends, now)}` : ''}. Read it at weather.gov</T>
       </Pressable>
     );
   });
@@ -115,7 +114,7 @@ function Compare({ report }: { report: Snapshot }) {
         <View key={r.label} accessible accessibilityLabel={`${r.label}. ${RESORT_IDS.map(id => `${RESORT_NAME[id]}: ${r.value(id) ?? 'not reported'}`).join('. ')}`}
           style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line, paddingVertical: 9 }}>
           <T kind="small" tone="muted">{r.label}</T>
-          <View style={{ flexDirection: 'row', gap: 20 }}>
+          <View style={{ flexDirection: 'row', gap: 20, alignItems: 'baseline' }}>
             {RESORT_IDS.map(id => {
               const v = r.value(id);
               return <T key={id} kind={v == null || r.words ? 'strong' : 'section'} tone={v == null ? 'muted' : 'ink'} style={{ flex: 1, fontVariant: ['tabular-nums'] }}>{v ?? 'Not reported'}</T>;

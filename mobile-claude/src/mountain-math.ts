@@ -57,10 +57,13 @@ export function measuredRange(report: ResortReport | null | undefined): [number,
 /** What the snow level means for the two bases, in words. */
 export function levelMeaning(sites: { name: string; level: number | null | undefined; base: number | null | undefined }[]): string {
   const known = sites.filter((s): s is { name: string; level: number; base: number } => s.level != null && s.base != null);
-  if (known.length === 0) return 'Snow level not in the forecast for this hour';
+  if (known.length === 0) {
+    return sites.some(s => s.level != null) ? 'No resort elevation to compare it with right now' : 'Snow level not in the forecast for this hour';
+  }
+  const of = (name: string) => name + (name.endsWith('s') ? '’' : '’s');
   const rain = known.filter(s => s.level > s.base).map(s => s.name);
-  if (rain.length === 0) return known.length > 1 ? 'Below both bases: cold enough for snow' : `Below ${known[0]!.name}’s base: cold enough for snow`;
-  return rain.length === known.length && known.length > 1 ? 'Above both bases: rain at the bottom' : `Above ${rain[0]}’s base: rain at the bottom there`;
+  if (rain.length === 0) return known.length > 1 ? 'Below both bases: cold enough for snow' : `Below ${of(known[0]!.name)} base: cold enough for snow`;
+  return rain.length === known.length && known.length > 1 ? 'Above both bases: too warm for snow there' : `Above ${of(rain[0]!)} base: too warm for snow there`;
 }
 
 export type Moment = { time: string; timberline: ForecastHour | null; meadows: ForecastHour | null };

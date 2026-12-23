@@ -79,7 +79,7 @@ export function MountainHero({ report }: { report: Snapshot }) {
             <T style={{ color: sky.ink }}>{meaning}</T>
           </View>
         </View>
-        <View style={{ height: PEAK_H, marginTop: -34 }} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <View style={{ height: PEAK_H, marginTop: 6 }} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           <Svg width={width} height={PEAK_H} style={{ position: 'absolute' }}>
             <Path d={ground} fill={sky.night ? '#2b3b3f' : '#6d7d79'} />
             <Path d={shade} fill={sky.night ? '#223135' : '#61716e'} />
@@ -99,6 +99,12 @@ export function MountainHero({ report }: { report: Snapshot }) {
         </View>
         <Snowfall amount={falling} width={width} />
       </View>
+      {moments.length > 1 && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, paddingHorizontal: GUTTER, paddingTop: 4 }}>
+          <T kind="small" tone="muted" style={{ flexShrink: 1 }}>{index === 0 ? 'Forecast snow by the hour. Drag to look ahead.' : 'Forecast snow by the hour'}</T>
+          {index > 0 && <TextButton label="Back to now" onPress={() => { tap(); setPicked(null); }} />}
+        </View>
+      )}
       {moments.length > 1 && <Hours moments={moments} index={index} width={width - GUTTER * 2} now={now}
         onPick={i => setPicked(i === 0 ? null : moments[i]?.time ?? null)} />}
       {moment && (
@@ -106,7 +112,6 @@ export function MountainHero({ report }: { report: Snapshot }) {
           <View style={{ flexDirection: 'row', gap: 20 }}>
             {RESORT_IDS.map(id => <Reading key={id} id={id} moments={moments} index={index} />)}
           </View>
-          {index > 0 && <TextButton label="Back to now" onPress={() => { tap(); setPicked(null); }} />}
         </View>
       )}
       {!moment && <View style={{ padding: GUTTER }}><T tone="hold">The hourly forecast is not in the report right now.</T></View>}
@@ -132,15 +137,19 @@ function Marker({ id, range, width }: { id: ResortId; range: [number, number] | 
 }
 
 function Reading({ id, moments, index }: { id: ResortId; moments: Moment[]; index: number }) {
+  const c = useTheme();
   const hour = moments[index]?.[id];
   const soFar = snowTotal(moments.map(m => ({ snowIn: m[id]?.snowIn ?? null })), index + 1);
   const wind = hour?.windMph == null ? 'Wind not given' : `Wind ${Math.round(hour.windMph)}${hour.gustMph == null ? '' : `, gusts ${Math.round(hour.gustMph)}`} mph`;
   return (
     <View style={{ flex: 1 }}>
-      <T kind="label" tone="muted">{RESORT_NAME[id]}</T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+        <View style={{ width: 10, height: 10, backgroundColor: c[id] }} />
+        <T kind="label" tone="muted">{RESORT_NAME[id]}</T>
+      </View>
       <T kind="section" style={{ fontVariant: ['tabular-nums'] }}>{hour?.tempF == null ? 'No temp' : `${Math.round(hour.tempF)}°F`}</T>
       <T kind="small">{wind}</T>
-      <T kind="small">{soFar == null ? 'Snow not given' : index === 0 ? `${soFar}″ of snow this hour` : `${soFar}″ of new snow by then`}</T>
+      <T kind="small">{soFar == null ? 'Snow not given' : index === 0 ? (soFar === 0 ? 'No snow this hour' : `${soFar}″ of snow this hour`) : soFar === 0 ? 'No new snow by then' : `${soFar}″ of new snow by then`}</T>
     </View>
   );
 }
@@ -173,7 +182,7 @@ function Hours({ moments, index, width, now, onPick }: { moments: Moment[]; inde
   const spoken = `${index === 0 ? 'Now' : `${pacificYmd(moments[index]!.time) === today ? 'Today' : pacificWeekday(moments[index]!.time)} ${pacificHour(moments[index]!.time)}`}`;
   return (
     <GestureDetector gesture={Gesture.Exclusive(drag, touch)}>
-      <View style={{ marginHorizontal: GUTTER, marginTop: 10, marginBottom: 8, height: STRIP_H + 18 }}
+      <View style={{ marginHorizontal: GUTTER, marginTop: 2, marginBottom: 8, height: STRIP_H + 18 }}
         accessible accessibilityRole="adjustable" accessibilityLabel="Forecast hour" accessibilityValue={{ text: spoken }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={e => pick(Math.min(count - 1, Math.max(0, index + (e.nativeEvent.actionName === 'increment' ? 1 : -1))))}>

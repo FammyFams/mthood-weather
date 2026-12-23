@@ -35,7 +35,9 @@ test('levelMeaning names the resort that gets rain', () => {
   assert.match(both(5600, 5600), /Above Meadows/);
   assert.match(both(7000, 7000), /Above both/);
   assert.match(both(null, null), /not in the forecast/);
-  assert.match(both(7000, null), /Above Timberline/);
+  assert.match(both(7000, null), /Above Timberline’s base/);
+  assert.match(both(5600, 5600), /Meadows’ base/);
+  assert.match(levelMeaning([{ name: 'Meadows', level: 2000, base: null }]), /No resort elevation/);
 });
 
 test('measuredRange uses only published elevations', () => {
