@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { dayLabel, freshness, snowScale, upcoming } from '../derive';
-import { feet, inches, Line, RESORT_IDS, RESORT_NAME, Section, Segments, Source, T, tap, type ResortId } from '../kit';
+import { feet, inSentence, inches, Line, RESORT_IDS, RESORT_NAME, Section, Segments, Source, T, tap, type ResortId } from '../kit';
 import type { ForecastDay } from '../model/schema/forecast';
-import { pacificHour, pacificStamp, pacificWeekday, pacificYmd } from '../model/units';
+import { pacificHour, pacificWeekday, pacificYmd } from '../model/units';
 import type { Snapshot } from '../snapshot';
 import { useReport } from '../store';
 import { GUTTER, useTheme } from '../theme';
@@ -37,7 +37,11 @@ function SnowByDay({ report }: { report: Snapshot }) {
 
   const words = (v: number | null) => (v == null ? 'not reported' : `${v} inches`);
   const bar = (v: number | null, color: string) =>
-    v == null ? null : <View style={{ height: 10, width: v === 0 ? 2 : `${(v / scale) * 100}%`, backgroundColor: color }} />;
+    v == null ? <View style={{ height: 19 }} /> : (
+      <View style={{ height: 19, justifyContent: 'center' }}>
+        <View style={{ height: 10, width: v === 0 ? 2 : `${(v / scale) * 100}%`, backgroundColor: color }} />
+      </View>
+    );
 
   return (
     <Section title="Snow by day" note="Inches in the National Weather Service forecast">
@@ -151,6 +155,7 @@ function Next24({ report, resort }: { report: Snapshot; resort: ResortId }) {
     <View style={{ paddingTop: 28 }}>
       <View style={{ paddingHorizontal: GUTTER }}>
         <T kind="section" accessibilityRole="header">Next 24 hours</T>
+        <T kind="small" tone="muted">Temperature, new snow, then wind and gusts in mph</T>
       </View>
       {hours == null || hours.length === 0 ? (
         <View style={{ paddingHorizontal: GUTTER, paddingTop: 8 }}>
@@ -165,15 +170,12 @@ function Next24({ report, resort }: { report: Snapshot; resort: ResortId }) {
               <View key={h.time} style={{ width: 62, gap: 2 }}>
                 <T kind="small" tone="muted">{pacificHour(h.time)}</T>
                 <T kind="figure">{h.tempF == null ? '–' : `${Math.round(h.tempF)}°`}</T>
-                {h.snowIn != null && h.snowIn > 0 ? <T kind="small" tone="link">{h.snowIn}″</T> : null}
+                <T kind="small" tone="link">{h.snowIn != null && h.snowIn > 0 ? `${h.snowIn}″` : ' '}</T>
                 <T kind="label">{h.windMph == null ? '–' : `${Math.round(h.windMph)}`}</T>
                 {h.gustMph != null ? <T kind="small" tone="muted">gust {Math.round(h.gustMph)}</T> : null}
               </View>
             ))}
           </ScrollView>
-          <View style={{ paddingHorizontal: GUTTER }}>
-            <Source block={block} />
-          </View>
         </>
       )}
     </View>
@@ -188,12 +190,12 @@ function Words({ report, resort }: { report: Snapshot; resort: ResortId }) {
   const periods = freshness(block, now) === 'missing' ? null : (block?.data?.periods ?? []).slice(0, 6);
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <Section title="In the forecaster’s words">
+    <Section title="In the forecaster’s words" note="Tap a line for the full text">
       {periods == null || periods.length === 0 ? (
         <T>Not in the report right now.</T>
       ) : (
         periods.map((p, i) => (
-          <Pressable key={p.name} accessibilityRole="button" accessibilityLabel={p.name} accessibilityState={{ expanded: open === p.name }}
+          <Pressable key={p.name} accessibilityRole="button" accessibilityLabel={`${p.name}. ${p.shortForecast}`} accessibilityState={{ expanded: open === p.name }}
             onPress={() => { tap(); setOpen(open === p.name ? null : p.name); }}
             style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingVertical: 10, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderColor: c.line, opacity: pressed ? 0.6 : 1 })}>
             <T kind="strong">{p.name}</T>
@@ -252,7 +254,7 @@ function Snotel({ report }: { report: Snapshot }) {
             <Line first label="Snow depth" value={inches(s.snowDepthIn)} />
             <Line label="Depth change, 24 h" value={signedInches(s.depthChange24hIn)} />
             <Line label="Air temperature" value={s.airTempF == null ? 'Not reported' : `${Math.round(s.airTempF)}°F`} />
-            {s.snowDepthObservedAt ? <T kind="small" tone="muted" style={{ marginTop: 6 }}>Read {pacificStamp(s.snowDepthObservedAt, new Date(now))}</T> : null}
+            {s.snowDepthObservedAt ? <T kind="small" tone="muted" style={{ marginTop: 6 }}>Read {inSentence(s.snowDepthObservedAt, now)}</T> : null}
           </View>
         ))
       )}
