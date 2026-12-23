@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -45,8 +45,8 @@ export function MountainHero({ report }: { report: Snapshot }) {
   const falling = Math.max(moment?.timberline?.snowIn ?? 0, moment?.meadows?.snowIn ?? 0);
 
   const lineY = level == null ? PEAK_H : Math.min(PEAK_H, Math.max(0, yOf(level)));
-  const snowClip = useAnimatedStyle(() => ({ height: withTiming(lineY, EASE) }), [lineY]);
-  const lineMove = useAnimatedStyle(() => ({ transform: [{ translateY: withTiming(lineY, EASE) }] }), [lineY]);
+  const snowClip = useAnimatedStyle(() => ({ height: withTiming(lineY, EASE) }));
+  const lineMove = useAnimatedStyle(() => ({ transform: [{ translateY: withTiming(lineY, EASE) }] }));
 
   const ridge = SKYLINE.map(([lon, ft], i) => `${i ? 'L' : 'M'}${xOf(lon, width).toFixed(1)} ${yOf(ft).toFixed(1)}`).join('');
   const ground = `${ridge}L${width} ${PEAK_H}L0 ${PEAK_H}Z`;
@@ -58,8 +58,8 @@ export function MountainHero({ report }: { report: Snapshot }) {
 
   return (
     <View>
-      <View style={{ paddingTop: insets.top + 10 }}>
-        <Svg style={{ position: 'absolute', top: 0, left: 0 }} width="100%" height="100%">
+      <View style={{ paddingTop: insets.top + 10, backgroundColor: sky.low }}>
+        <Svg style={StyleSheet.absoluteFill} viewBox="0 0 1 1" preserveAspectRatio="none">
           <Defs>
             <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor={sky.top} />
@@ -67,7 +67,7 @@ export function MountainHero({ report }: { report: Snapshot }) {
               <Stop offset="1" stopColor={sky.low} />
             </LinearGradient>
           </Defs>
-          <Rect width="100%" height="100%" fill="url(#sky)" />
+          <Rect width={1} height={1} fill="url(#sky)" />
         </Svg>
         <View style={{ paddingHorizontal: GUTTER }}>
           <ReportAge color={sky.ink} />
@@ -100,7 +100,7 @@ export function MountainHero({ report }: { report: Snapshot }) {
         <Snowfall amount={falling} width={width} />
       </View>
       {moments.length > 1 && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, paddingHorizontal: GUTTER, paddingTop: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48, paddingHorizontal: GUTTER, paddingTop: 4 }}>
           <T kind="small" tone="muted" style={{ flexShrink: 1 }}>{index === 0 ? 'Forecast snow by the hour. Drag to look ahead.' : 'Forecast snow by the hour'}</T>
           {index > 0 && <TextButton label="Back to now" onPress={() => { tap(); setPicked(null); }} />}
         </View>
@@ -176,9 +176,9 @@ function Hours({ moments, index, width, now, onPick }: { moments: Moment[]; inde
   };
   const drag = Gesture.Pan().activeOffsetX([-6, 6]).failOffsetY([-14, 14]).onBegin(() => last.set(-1)).onUpdate(e => track(e.x));
   const touch = Gesture.Tap().onBegin(() => last.set(-1)).onEnd(e => track(e.x));
-  const head = useAnimatedStyle(() => ({ transform: [{ translateX: withTiming((index + 0.5) * step, { duration: 90 }) }] }), [index, step]);
+  const head = useAnimatedStyle(() => ({ transform: [{ translateX: withTiming((index + 0.5) * step, { duration: 90 }) }] }));
   const today = pacificYmd(new Date(now));
-  const midnights = moments.flatMap((m, i) => (i > 0 && pacificHour(m.time) === '12 AM' ? [{ i, label: pacificWeekday(m.time) }] : []));
+  const midnights = moments.flatMap((m, i) => (i > 0 && pacificYmd(m.time) !== pacificYmd(moments[i - 1]!.time) ? [{ i, label: pacificWeekday(m.time) }] : []));
   const spoken = `${index === 0 ? 'Now' : `${pacificYmd(moments[index]!.time) === today ? 'Today' : pacificWeekday(moments[index]!.time)} ${pacificHour(moments[index]!.time)}`}`;
   return (
     <GestureDetector gesture={Gesture.Exclusive(drag, touch)}>

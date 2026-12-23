@@ -50,22 +50,37 @@ export function Screen({ title, children }: { title: string; children: (report: 
   );
 }
 
-export function Scroller({ top = 0, children }: { top?: number; children: ReactNode }) {
+/**
+ * The scroll view behind every tab. Once `coverAfter` points have scrolled by, a plain strip sits
+ * under the clock and battery so the content does not run through them.
+ */
+export function Scroller({ top = 0, coverAfter = 0, onCover, children }: { top?: number; coverAfter?: number; onCover?: (covered: boolean) => void; children: ReactNode }) {
   const c = useTheme();
+  const insets = useSafeAreaInsets();
+  const [covered, setCovered] = useState(false);
   const { refresh } = useReport();
   const [pulled, setPulled] = useState(false);
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.ground }} contentInsetAdjustmentBehavior="never"
-      contentContainerStyle={{ paddingTop: top, paddingBottom: 40 }}
-      refreshControl={
-        <RefreshControl refreshing={pulled} tintColor={c.muted} progressViewOffset={top}
-          onRefresh={() => {
-            setPulled(true);
-            void refresh().finally(() => setPulled(false));
-          }} />
-      }>
-      {children}
-    </ScrollView>
+    <View style={{ flex: 1, backgroundColor: c.ground }}>
+      <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="never" scrollEventThrottle={32}
+        onScroll={e => {
+          const next = e.nativeEvent.contentOffset.y > coverAfter;
+          if (next === covered) return;
+          setCovered(next);
+          onCover?.(next);
+        }}
+        contentContainerStyle={{ paddingTop: top, paddingBottom: 40 }}
+        refreshControl={
+          <RefreshControl refreshing={pulled} tintColor={c.muted} progressViewOffset={top}
+            onRefresh={() => {
+              setPulled(true);
+              void refresh().finally(() => setPulled(false));
+            }} />
+        }>
+        {children}
+      </ScrollView>
+      {covered && <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: c.ground }} />}
+    </View>
   );
 }
 

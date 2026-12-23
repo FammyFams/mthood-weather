@@ -7,7 +7,7 @@ const light = {
   hold: '#a8420a', good: '#2b6246', notice: '#fbe6d0', noticeInk: '#6f2b06', bar: '#ffffff',
 };
 const dark: typeof light = {
-  ground: '#10181a', raised: '#192426', ink: '#eef2ee', muted: '#9fada8', line: '#2b393a',
+  ground: '#10181a', raised: '#34494c', ink: '#eef2ee', muted: '#9fada8', line: '#2b393a',
   timberline: '#a9d8ea', meadows: '#5b9ab3', track: '#213032', link: '#a9d8ea',
   hold: '#ffa05c', good: '#8fcfa9', notice: '#3b2514', noticeInk: '#ffcfa6', bar: '#141e20',
 };
