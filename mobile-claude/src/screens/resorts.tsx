@@ -4,7 +4,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { liftLine } from '../derive';
 import type { Block } from '../model/envelope';
 import type { Facility, OpStatus, Operations, ResortReport, SnowReport, StationReading, Trail } from '../model/schema/resort';
-import { pacificStamp } from '../model/units';
 import {
   feet,
   inches,
@@ -25,6 +24,8 @@ import {
 import type { Snapshot } from '../snapshot';
 import { useReport } from '../store';
 import { useTheme } from '../theme';
+import { stamp } from '../when';
+import { ResortNews } from './news';
 
 /** The order lifts are listed in, best to worst. The resort's own order is kept inside a group. */
 const LIFT_ORDER: OpStatus[] = ['open', 'hold', 'scheduled', 'unknown', 'closed'];
@@ -40,13 +41,11 @@ function NotInReport({ block }: { block: Block<unknown> | undefined }) {
 }
 
 export function Resorts({ report }: { report: Snapshot }) {
-  const c = useTheme();
   const params = useLocalSearchParams<{ id?: string }>();
   const id: ResortId = params.id === 'meadows' ? 'meadows' : 'timberline';
   const ops = report.blocks[`ops.${id}`];
   const rep = report.blocks[`report.${id}`];
   const data = rep?.data;
-  const notices = data?.notices ?? [];
   const parks = ops?.data?.parks ?? [];
   const parking = ops?.data?.parking ?? [];
 
@@ -57,31 +56,13 @@ export function Resorts({ report }: { report: Snapshot }) {
         value={id}
         onChange={next => router.setParams({ id: next })}
       />
+      <ResortNews report={report} id={id} />
       <Lifts ops={ops?.data ?? null} block={ops} />
       <Snow id={id} snow={data?.snow ?? null} block={rep} />
       <Stations stations={data?.stations ?? null} block={rep} />
       <Runs key={id} ops={ops?.data ?? null} block={ops} />
       {parks.length > 0 && <FacilityList title="Terrain parks" items={parks} />}
       {parking.length > 0 && <FacilityList title="Parking" items={parking} />}
-      <Section title="What the resort says">
-        {data
-          ? data.bulletin.length > 0
-            ? data.bulletin.map((p, i) => (
-              <T key={i} selectable style={{ marginBottom: i === data.bulletin.length - 1 ? 0 : 8 }}>{p}</T>
-            ))
-            : <T>Not reported</T>
-          : <NotInReport block={rep} />}
-      </Section>
-      {notices.length > 0 && (
-        <Section title="Notices">
-          {notices.map((n, i) => (
-            <View key={`${n.title}-${i}`} style={i ? { paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line } : undefined}>
-              <T kind="strong">{n.title}</T>
-              <T>{n.text}</T>
-            </View>
-          ))}
-        </Section>
-      )}
     </>
   );
 }
@@ -157,12 +138,12 @@ function Stations({ stations, block }: { stations: StationReading[] | null; bloc
       ) : (
         <>
           {stations.map((s, i) => {
-            const stamp = s.observedAt == null ? null : pacificStamp(s.observedAt, new Date(now));
+            const readAt = s.observedAt == null ? null : stamp(s.observedAt);
             const old = s.observedAt != null && now - Date.parse(s.observedAt) > 3 * 60 * 60_000;
             const detail = [
               s.elevationFt == null ? null : feet(s.elevationFt),
-              stamp == null ? null : `Read ${stamp}`,
-            ].filter((part): part is string => part != null).join(' · ');
+              readAt == null ? null : `Read ${readAt}`,
+            ].filter((part): part is string => part != null).join(', ');
             const wind = s.windMph == null
               ? 'Wind not reported'
               : `Wind${s.windDir == null ? '' : ` ${s.windDir}`} ${s.windMph} mph${s.gustMph == null ? '' : `, gusts ${s.gustMph}`}`;

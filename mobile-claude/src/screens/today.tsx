@@ -1,11 +1,13 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { chainRule, freshness, liftLine, snowTotal, upcoming } from '../derive';
-import { inSentence, openLink, RESORT_IDS, RESORT_NAME, Section, T, tap, TextButton, type ResortId } from '../kit';
+import { openLink, RESORT_IDS, RESORT_NAME, T, tap, type ResortId } from '../kit';
 import { MountainHero } from '../mountain';
 import type { Snapshot } from '../snapshot';
 import { useReport } from '../store';
 import { font, GUTTER, useTheme } from '../theme';
+import { stamp } from '../when';
+import { LatestNews } from './news';
 
 const ALERTS_PAGE = 'https://forecast.weather.gov/MapClick.php?lat=45.3311&lon=-121.711';
 
@@ -16,7 +18,7 @@ export function Today({ report }: { report: Snapshot }) {
       <Alerts report={report} />
       <Roads report={report} />
       <Compare report={report} />
-      <Words report={report} />
+      <LatestNews report={report} />
     </>
   );
 }
@@ -30,12 +32,12 @@ function Alerts({ report }: { report: Snapshot }) {
     return <View style={{ padding: GUTTER }}><T kind="small" tone="hold">Weather alerts could not be checked. See weather.gov before you go.</T></View>;
   }
   return alerts.map(a => {
-    const starts = a.onset && Date.parse(a.onset) > now ? `From ${inSentence(a.onset, now)}` : 'In effect now';
+    const starts = a.onset && Date.parse(a.onset) > now ? `From ${stamp(a.onset)}` : 'In effect now';
     return (
       <Pressable key={a.id} accessibilityRole="link" onPress={() => openLink(ALERTS_PAGE)}
         style={({ pressed }) => ({ backgroundColor: c.notice, paddingHorizontal: GUTTER, paddingVertical: 14, opacity: pressed ? 0.7 : 1 })}>
         <T kind="strong" style={{ color: c.noticeInk }}>{a.event}</T>
-        <T kind="small" style={{ color: c.noticeInk }}>{starts}{a.ends ? ` until ${inSentence(a.ends, now)}` : ''}. Read it at weather.gov</T>
+        <T kind="small" style={{ color: c.noticeInk }}>{starts}{a.ends ? ` until ${stamp(a.ends)}` : ''}. Read it at weather.gov</T>
       </Pressable>
     );
   });
@@ -63,6 +65,7 @@ function Roads({ report }: { report: Snapshot }) {
             <View style={{ flex: 1 }}>
               <T kind="strong" tone={rule === 'required' || rule === 'carry' ? 'hold' : 'ink'}>{RULE[rule]}</T>
               <T kind="small" tone="muted">{s.pavement ?? 'Pavement not reported'}{s.airTempF == null ? '' : `, ${Math.round(s.airTempF)}°F`}</T>
+              <T kind="small" tone="muted">{s.updatedAt ? `ODOT updated ${stamp(s.updatedAt)}` : 'ODOT gave no update time'}</T>
             </View>
           </View>
         );
@@ -96,11 +99,13 @@ function Compare({ report }: { report: Snapshot }) {
         {RESORT_IDS.map(id => {
           const v = snow(id)?.h24In;
           const since = id === 'timberline' ? snow(id)?.since5amIn : snow(id)?.overnightIn;
+          const postedAt = b[`report.${id}`]?.sourceUpdatedAt;
           return (
             <Pressable key={id} accessibilityRole="button" accessibilityLabel={`${RESORT_NAME[id]}: ${v == null ? '24 hour snow not reported' : `${v} inches in 24 hours`}`}
               accessibilityHint="Opens this resort" onPress={() => { tap(); router.navigate({ pathname: '/resorts', params: { id } }); }}
               style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.6 : 1 })}>
               <T kind="strong">{RESORT_NAME[id]}</T>
+              <T kind="small" tone="muted">{postedAt ? `Reported ${stamp(postedAt)}` : 'No report time given'}</T>
               <T maxFontSizeMultiplier={1.15} adjustsFontSizeToFit numberOfLines={1}
                 style={{ fontFamily: font.figure, fontSize: v == null ? 24 : 76, lineHeight: 80, letterSpacing: v == null ? 0 : -2.5, fontVariant: ['tabular-nums'], color: v == null ? c.muted : c.ink }}>
                 {figure(v) ?? 'Not reported'}
@@ -129,21 +134,3 @@ function Compare({ report }: { report: Snapshot }) {
 }
 
 const figure = (v: number | null | undefined) => (v == null ? null : `${v}″`);
-
-function Words({ report }: { report: Snapshot }) {
-  return (
-    <Section title="In the resorts’ own words">
-      {RESORT_IDS.map(id => {
-        const text = report.blocks[`report.${id}`]?.data?.bulletin.join(' ');
-        return (
-          <View key={id} style={{ marginBottom: 14 }}>
-            <T kind="strong">{RESORT_NAME[id]}</T>
-            <T numberOfLines={4} tone={text ? 'ink' : 'muted'}>{text || 'Not reported'}</T>
-            {text ? <TextButton label={`More from ${RESORT_NAME[id]}`} onPress={() => { tap(); router.navigate({ pathname: '/resorts', params: { id } }); }} /> : null}
-          </View>
-        );
-      })}
-      <T kind="small" tone="muted">Unofficial and not connected to either resort. Conditions change between reports.</T>
-    </Section>
-  );
-}

@@ -78,22 +78,3 @@ export function agoText(time: string | null | undefined, now: number): string {
   if (hours < 48) return `${hours} h ago`;
   return `${Math.floor(hours / 24)} days ago`;
 }
-
-/** Top of the snow chart in inches: the largest value rounded up to an even number, at least 6. */
-export function snowScale(values: (number | null)[]): number {
-  let largest = 0;
-  for (const value of values) {
-    if (value !== null && value > largest) largest = value;
-  }
-  let top = Math.ceil(largest);
-  if (top % 2 !== 0) top += 1;
-  return Math.max(6, top);
-}
-
-/** "Today" or "Thu 24" for a YYYY-MM-DD date. */
-export function dayLabel(date: string, today: string): string {
-  if (date === today) return 'Today';
-  const day = new Date(`${date}T12:00:00Z`);
-  const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  return `${names[day.getUTCDay()]} ${day.getUTCDate()}`;
-}

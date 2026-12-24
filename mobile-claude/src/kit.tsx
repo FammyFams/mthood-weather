@@ -1,15 +1,15 @@
 import * as Haptics from 'expo-haptics';
 import { useState, type ReactNode } from 'react';
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type TextProps } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type TextProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { agoText, freshness } from './derive';
+import { freshness } from './derive';
 import type { Block } from './model/envelope';
 import type { Difficulty, OpStatus } from './model/schema/resort';
-import { pacificStamp } from './model/units';
 import { useReport } from './store';
-import type { Snapshot } from './snapshot';
+import type { BlockKey, Snapshot } from './snapshot';
 import { font, GUTTER, useTheme } from './theme';
+import { stamp, stampAgo } from './when';
 
 export type ResortId = 'timberline' | 'meadows';
 export const RESORT_IDS: ResortId[] = ['timberline', 'meadows'];
@@ -36,13 +36,43 @@ export function T({ kind = 'body', tone = 'ink', style, ...rest }: TextProps & {
   return <Text maxFontSizeMultiplier={1.6} style={[kinds[kind], { color: c[tone] }, style]} {...rest} />;
 }
 
+export function RefreshButton({ color }: { color?: string }) {
+  const c = useTheme();
+  const { refreshing, refresh } = useReport();
+  const stroke = color ?? c.link;
+  return (
+    <Pressable
+      disabled={refreshing}
+      accessibilityRole="button"
+      accessibilityLabel={refreshing ? 'Refreshing' : 'Refresh'}
+      accessibilityState={{ busy: refreshing, disabled: refreshing }}
+      onPress={() => {
+        tap();
+        void refresh();
+      }}
+      style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.55 : 1 })}>
+      {refreshing ? (
+        <ActivityIndicator color={stroke} />
+      ) : (
+        <Svg width={24} height={24} viewBox="0 0 24 24" accessible={false}>
+          <Path d="M20 12a8 8 0 1 1-2.34-5.66" stroke={stroke} strokeWidth={2} strokeLinecap="round" fill="none" />
+          <Path d="M17.66 2.5v3.84h-3.84" stroke={stroke} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </Svg>
+      )}
+    </Pressable>
+  );
+}
+
 /** A tab's frame: title, how old the report is, pull to refresh, and the loading and empty states. */
 export function Screen({ title, children }: { title: string; children: (report: Snapshot) => ReactNode }) {
   const c = useTheme();
   const insets = useSafeAreaInsets();
   return (
     <Scroller top={insets.top + 12}>
-      <T kind="title" accessibilityRole="header" style={{ paddingHorizontal: GUTTER }}>{title}</T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: GUTTER }}>
+        <T kind="title" accessibilityRole="header" style={{ flex: 1 }}>{title}</T>
+        <RefreshButton />
+      </View>
       <ReportAge style={{ paddingHorizontal: GUTTER, paddingBottom: 14 }} />
       <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.line }} />
       <WithReport>{children}</WithReport>
@@ -99,11 +129,11 @@ export function WithReport({ children }: { children: (report: Snapshot) => React
 export function ReportAge({ style, color }: { style?: TextProps['style']; color?: string }) {
   const { report, offline, now } = useReport();
   if (!report) return null;
-  const age = agoText(report.generatedAt, now);
+  const age = stampAgo(report.generatedAt, now);
   const old = now - Date.parse(report.generatedAt) > 90 * 60_000;
   return (
     <T kind="small" tone={offline || old ? 'hold' : 'muted'} accessibilityLiveRegion="polite" style={[style, color ? { color } : null]}>
-      {offline ? `No connection. Saved report from ${age}` : old ? `Report is from ${age}, older than usual` : `Checked ${age}`}
+      {offline ? `No connection. Saved report from ${age}` : old ? `Last good report ${age}` : `Checked ${age}`}
     </T>
   );
 }
@@ -169,19 +199,27 @@ export function OutLink({ label, url }: { label: string; url: string }) {
   return url.startsWith('https://') ? <TextButton role="link" label={label} onPress={() => openLink(url)} /> : null;
 }
 
-const KIND = { observed: 'Measured', reported: 'Reported by the resort', forecast: 'Forecast' };
+const KIND = {
+  observed: { dated: 'Measured', plain: 'Measured' },
+  reported: { dated: 'Reported by the resort', plain: 'Reported by the resort' },
+  forecast: { dated: 'Forecast issued', plain: 'Forecast' },
+};
 
 /** Who said it, what kind of figure it is and how old it is. Goes under every group of figures. */
 export function Source({ block }: { block: Block<unknown> | undefined }) {
-  const { now } = useReport();
+  const { report, now } = useReport();
   if (!block) return <T kind="small" tone="hold" style={{ marginTop: 8 }}>This source is not in the report right now.</T>;
   const state = freshness(block, now);
-  const when = block.sourceUpdatedAt ? `updated ${agoText(block.sourceUpdatedAt, now)}` : `collected ${agoText(block.collectedAt, now)}`;
+  const key = report && (Object.keys(report.blocks) as BlockKey[]).find(k => report.blocks[k] === block);
+  const fromSite = Boolean(key && report.from[key] === 'site');
+  const said = KIND[block.source.kind];
+  const line = block.sourceUpdatedAt ? `${said.dated} ${stampAgo(block.sourceUpdatedAt, now)}` : `${said.plain}. Checked ${stampAgo(block.collectedAt, now)}`;
   return (
     <View style={{ marginTop: 6 }}>
       <T kind="small" tone={state === 'fresh' ? 'muted' : 'hold'}>
-        {state === 'missing' ? 'Not available right now' : `${state === 'stale' ? 'Old copy. ' : ''}${KIND[block.source.kind]}, ${when}`}
+        {state === 'missing' ? 'Not available right now' : `${state === 'stale' ? 'Old copy. ' : ''}${line}${fromSite ? '. From our website’s copy.' : ''}`}
       </T>
+      {state !== 'missing' && block.sourceUpdatedAt && block.collectedAt ? <T kind="small" tone="muted">Checked {stamp(block.collectedAt)}</T> : null}
       <OutLink label={block.source.name} url={block.source.url} />
     </View>
   );
@@ -219,8 +257,5 @@ export function TrailMark({ difficulty }: { difficulty: Difficulty | null }) {
   );
 }
 
-/** A Pacific time for the middle of a sentence: "yesterday, 8:39 PM". */
-export const inSentence = (time: string, now: number) =>
-  pacificStamp(time, new Date(now)).replace(/^(Today|Yesterday)/, word => word.toLowerCase());
 export const inches = (v: number | null | undefined) => (v == null ? 'Not reported' : `${v}″`);
 export const feet = (v: number) => `${v.toLocaleString('en-US')} ft`;

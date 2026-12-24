@@ -1,12 +1,16 @@
-import { useState } from 'react';
+import { Image } from 'expo-image';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { dayLabel, freshness, snowScale, upcoming } from '../derive';
-import { feet, inSentence, inches, Line, RESORT_IDS, RESORT_NAME, Section, Segments, Source, T, tap, type ResortId } from '../kit';
-import type { ForecastDay } from '../model/schema/forecast';
-import { pacificHour, pacificWeekday, pacificYmd } from '../model/units';
+import { freshness, upcoming } from '../derive';
+import { feet, inches, Line, OutLink, RESORT_IDS, RESORT_NAME, Section, Segments, Source, T, tap, type ResortId } from '../kit';
+import type { ForecastDay, PointForecast } from '../model/schema/forecast';
+import { pacificDay, pacificHour, pacificOffsetMinutes, pacificYmd } from '../model/units';
+import { SKY_WORD, skyInWords, skyOf, type Sky } from '../sky';
+import { RAIN_CREDIT, SKY_PHOTO } from '../sky-photos';
 import type { Snapshot } from '../snapshot';
 import { useReport } from '../store';
 import { GUTTER, useTheme } from '../theme';
+import { dayDate, stamp } from '../when';
 
 export function Forecast({ report }: { report: Snapshot }) {
   const [resort, setResort] = useState<ResortId>('timberline');
@@ -22,68 +26,92 @@ export function Forecast({ report }: { report: Snapshot }) {
   );
 }
 
-/** Both resorts side by side, one row per date, bars scaled together. */
+/** Under each date, both resorts on a photo of that day's weather. */
 function SnowByDay({ report }: { report: Snapshot }) {
-  const c = useTheme();
   const { now } = useReport();
   const today = pacificYmd(new Date(now));
-  const tBlock = report.blocks['forecast.timberline'];
-  const mBlock = report.blocks['forecast.meadows'];
-  const tDays = freshness(tBlock, now) === 'missing' ? null : (tBlock?.data?.days ?? null);
-  const mDays = freshness(mBlock, now) === 'missing' ? null : (mBlock?.data?.days ?? null);
-  const all = [...(tDays ?? []), ...(mDays ?? [])];
-  const dates = [...new Set(all.map(d => d.date))].sort();
-  const scale = snowScale(all.map(d => d.snowIn));
-
-  const words = (v: number | null) => (v == null ? 'not reported' : `${v} inches`);
-  const bar = (v: number | null, color: string) =>
-    v == null ? <View style={{ height: 19 }} /> : (
-      <View style={{ height: 19, justifyContent: 'center' }}>
-        <View style={{ height: 10, width: v === 0 ? 2 : `${(v / scale) * 100}%`, backgroundColor: color }} />
-      </View>
-    );
+  const forecasts = RESORT_IDS.flatMap(id => {
+    const data = report.blocks[`forecast.${id}`]?.data;
+    return data ? [{ id, data }] : [];
+  });
+  const dates = [...new Set(forecasts.flatMap(f => f.data.days.map(d => d.date)))].sort();
 
   return (
-    <Section title="Snow by day" note="Inches in the National Weather Service forecast">
-      {tDays == null && mDays == null ? (
-        <T>Not in the report right now.</T>
-      ) : (
-        <>
-          <View style={{ flexDirection: 'row', gap: 16, marginBottom: 6 }}>
-            {RESORT_IDS.map(id => (
-              <View key={id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <View style={{ width: 10, height: 10, backgroundColor: id === 'timberline' ? c.timberline : c.meadows }} />
-                <T kind="small" tone="muted">{RESORT_NAME[id]}</T>
-              </View>
-            ))}
+    <View style={{ paddingTop: 28 }}>
+      <View style={{ paddingHorizontal: GUTTER }}>
+        <T kind="section" accessibilityRole="header">Snow by day</T>
+        <T kind="small" tone="muted" style={{ marginTop: 2 }}>Inches in the National Weather Service forecast</T>
+        {dates.length === 0 && <T style={{ marginTop: 8 }}>Not in the report right now.</T>}
+      </View>
+      {dates.map((date, i) => {
+        const rows = forecasts.flatMap(({ id, data }) => {
+          const day = data.days.find(d => d.date === date);
+          return day ? [{ id, day, sky: skyFor(day, data, today) }] : [];
+        });
+        const label = dayDate(date, today);
+        // One photo for the day when both resorts have the same weather.
+        const shared = rows.every(r => r.sky === rows[0]?.sky);
+        return (
+          <View key={date}>
+            <T kind="label" style={{ marginHorizontal: GUTTER, marginTop: 14, marginBottom: 6 }}>
+              {rows.every(r => r.day.complete) ? label : `${label} (part of the day)`}
+            </T>
+            <View style={{ gap: 2 }}>
+              {(shared ? [rows] : rows.map(r => [r])).map(group => (
+                <Photo key={group[0]?.id} sky={group[0]?.sky ?? null} turn={i}>
+                  {group.map(r => <Row key={r.id} {...r} label={label} />)}
+                </Photo>
+              ))}
+            </View>
           </View>
-          {dates.map((date, i) => {
-            const td = tDays?.find(d => d.date === date) ?? null;
-            const md = mDays?.find(d => d.date === date) ?? null;
-            const partial = (td != null && !td.complete) || (md != null && !md.complete);
-            return (
-              <View key={date} accessible accessibilityLabel={`${dayLabel(date, today)}. Timberline ${words(td?.snowIn ?? null)}, Meadows ${words(md?.snowIn ?? null)}`}
-                style={{ flexDirection: 'row', gap: 12, paddingVertical: 10, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderColor: c.line }}>
-                <View style={{ width: 64 }}>
-                  <T kind="label">{dayLabel(date, today)}</T>
-                  {partial ? <T kind="small" tone="muted">part day</T> : null}
-                </View>
-                <View style={{ flex: 1, justifyContent: 'center', gap: 3 }}>
-                  {bar(td?.snowIn ?? null, c.timberline)}
-                  {bar(md?.snowIn ?? null, c.meadows)}
-                </View>
-                <View style={{ width: 64, alignItems: 'flex-end', justifyContent: 'center', gap: 3 }}>
-                  <T kind="label">{td?.snowIn == null ? '–' : `${td.snowIn}″`}</T>
-                  <T kind="label">{md?.snowIn == null ? '–' : `${md.snowIn}″`}</T>
-                </View>
-              </View>
-            );
-          })}
-        </>
-      )}
-      <Source block={tBlock} />
-      <Source block={mBlock} />
-    </Section>
+        );
+      })}
+      <View style={{ paddingHorizontal: GUTTER, paddingTop: 8 }}>
+        {RESORT_IDS.map(id => <Source key={id} block={report.blocks[`forecast.${id}`]} />)}
+        <OutLink label={RAIN_CREDIT.label} url={RAIN_CREDIT.url} />
+      </View>
+    </View>
+  );
+}
+
+const pacificHours = (time: string) => {
+  const at = new Date(time);
+  return new Date(at.getTime() + pacificOffsetMinutes(at) * 60_000).getUTCHours();
+};
+
+/** Hour by hour while the hourly forecast covers the day, then the forecaster's words. */
+function skyFor(day: ForecastDay, data: PointForecast, today: string): Sky | null {
+  const hours = data.hours.filter(h => pacificYmd(h.time) === day.date);
+  const daylight = hours.filter(h => pacificHours(h.time) >= 8 && pacificHours(h.time) < 17);
+  if (day.date === today || daylight.length === 9) return skyOf(day, hours, daylight);
+  const period = data.periods.find(p => p.isDaytime && pacificYmd(p.startTime) === day.date);
+  return skyInWords(day, period?.shortForecast ?? '');
+}
+
+function Photo({ sky, turn, children }: { sky: Sky | null; turn: number; children: ReactNode }) {
+  const photos = sky ? SKY_PHOTO[sky] : [];
+  return (
+    <View style={{ overflow: 'hidden', backgroundColor: '#26343a' }}>
+      {photos.length > 0 && <Image source={photos[turn % photos.length]} contentFit="cover" style={StyleSheet.absoluteFill} />}
+      {photos.length > 0 && <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(14,22,24,0.45)' }]} />}
+      {children}
+    </View>
+  );
+}
+
+function Row({ id, day, sky, label }: { id: ResortId; day: ForecastDay; sky: Sky | null; label: string }) {
+  const temps = tempLine(day);
+  const detail = sky ? `${SKY_WORD[sky]}. ${temps}` : temps;
+  const snow = day.snowIn == null ? 'Snow not reported' : `${inches(day.snowIn)} of snow`;
+  return (
+    <View accessible accessibilityLabel={`${label}. ${RESORT_NAME[id]}. ${detail}. ${snow}`}
+      style={{ minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: GUTTER, paddingVertical: 12 }}>
+      <View style={{ flex: 1 }}>
+        <T kind="strong" style={{ color: '#ffffff' }}>{RESORT_NAME[id]}</T>
+        <T kind="small" style={{ color: '#ffffff' }}>{detail}</T>
+      </View>
+      <T kind="figure" style={{ color: '#ffffff', fontSize: 34, lineHeight: 38 }}>{day.snowIn == null ? '–' : inches(day.snowIn)}</T>
+    </View>
   );
 }
 
@@ -93,7 +121,7 @@ const tempLine = (d: ForecastDay) => {
   const parts: string[] = [];
   if (d.highF != null) parts.push(`High ${Math.round(d.highF)}°`);
   if (d.lowF != null) parts.push(`low ${Math.round(d.lowF)}°`);
-  return parts.length ? parts.join(', ') : 'Not reported';
+  return parts.length ? parts.join(', ') : 'Temperature not reported';
 };
 
 const detailParts = (d: ForecastDay): string[] => {
@@ -132,7 +160,7 @@ function DayByDay({ report, resort, onResort }: { report: Snapshot; resort: Reso
             const details = detailParts(d);
             return (
               <View key={d.date} style={{ paddingVertical: 10, borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderColor: c.line }}>
-                <T kind="strong">{dayLabel(d.date, today)}</T>
+                <T kind="strong">{dayDate(d.date, today)}</T>
                 <T>{tempLine(d)}</T>
                 {details.length > 0 ? <T kind="small" tone="muted">{details.join(' ')}</T> : null}
               </View>
@@ -166,15 +194,19 @@ function Next24({ report, resort }: { report: Snapshot; resort: ResortId }) {
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ paddingTop: 8 }}
             contentContainerStyle={{ flexDirection: 'row', gap: 10, paddingHorizontal: GUTTER }}>
-            {hours.map(h => (
-              <View key={h.time} style={{ width: 62, gap: 2 }}>
-                <T kind="small" tone="muted">{pacificHour(h.time)}</T>
-                <T kind="figure">{h.tempF == null ? '–' : `${Math.round(h.tempF)}°`}</T>
-                <T kind="small" tone="link">{h.snowIn != null && h.snowIn > 0 ? `${h.snowIn}″` : ' '}</T>
-                <T kind="label">{h.windMph == null ? '–' : `${Math.round(h.windMph)}`}</T>
-                {h.gustMph != null ? <T kind="small" tone="muted">gust {Math.round(h.gustMph)}</T> : null}
-              </View>
-            ))}
+            {hours.map((h, i) => {
+              const newDay = i === 0 || pacificYmd(h.time) !== pacificYmd(hours[i - 1].time);
+              return (
+                <View key={h.time} style={{ width: newDay ? 84 : 62, gap: 2 }}>
+                  <T kind="small" tone="muted">{newDay ? pacificDay(h.time) : ' '}</T>
+                  <T kind="small" tone="muted">{pacificHour(h.time)}</T>
+                  <T kind="figure">{h.tempF == null ? '–' : `${Math.round(h.tempF)}°`}</T>
+                  <T kind="small" tone="link">{h.snowIn != null && h.snowIn > 0 ? `${h.snowIn}″` : ' '}</T>
+                  <T kind="label">{h.windMph == null ? '–' : `${Math.round(h.windMph)}`}</T>
+                  {h.gustMph != null ? <T kind="small" tone="muted">gust {Math.round(h.gustMph)}</T> : null}
+                </View>
+              );
+            })}
           </ScrollView>
         </>
       )}
@@ -218,14 +250,14 @@ function FreezingLevel({ report, resort }: { report: Snapshot; resort: ResortId 
   const hours = point ? upcoming(point.hours, now) : [];
   const rows = [0, 6, 12, 24].map(offset => {
     const h = hours[offset];
-    const label = offset === 0 ? 'Now' : h ? `${pacificWeekday(h.time)} ${pacificHour(h.time)}` : `+${offset} h`;
+    const label = offset === 0 ? 'Now' : h ? stamp(h.time) : `+${offset} h`;
     const value = h?.freezingLevelFt != null ? feet(h.freezingLevelFt) : 'Not reported';
-    return { label, value };
+    return { offset, label, value };
   });
   return (
     <Section title="Freezing level">
       {point && hours.length > 0
-        ? rows.map((r, i) => <Line key={r.label} first={i === 0} label={r.label} value={r.value} />)
+        ? rows.map((r, i) => <Line key={r.offset} first={i === 0} label={r.label} value={r.value} />)
         : <T>Not in the report right now.</T>}
       <Source block={block} />
     </Section>
@@ -254,7 +286,7 @@ function Snotel({ report }: { report: Snapshot }) {
             <Line first label="Snow depth" value={inches(s.snowDepthIn)} />
             <Line label="Depth change, 24 h" value={signedInches(s.depthChange24hIn)} />
             <Line label="Air temperature" value={s.airTempF == null ? 'Not reported' : `${Math.round(s.airTempF)}°F`} />
-            {s.snowDepthObservedAt ? <T kind="small" tone="muted" style={{ marginTop: 6 }}>Read {inSentence(s.snowDepthObservedAt, now)}</T> : null}
+            {s.snowDepthObservedAt ? <T kind="small" tone="muted" style={{ marginTop: 6 }}>Read {stamp(s.snowDepthObservedAt)}</T> : null}
           </View>
         ))
       )}

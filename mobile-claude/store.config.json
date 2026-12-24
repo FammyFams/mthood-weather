@@ -1,0 +1,19 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "copyright": "2026 Matthew Zheng",
+    "categories": ["WEATHER", "SPORTS"],
+    "info": {
+      "en-US": {
+        "title": "Hood Snowline",
+        "subtitle": "Mt. Hood snow, lifts and roads",
+        "description": "Check Mt. Hood before you drive up.\n\nHood Snowline puts the two big ski areas side by side: new snow, base depth, lifts, wind and temperature at Timberline and Mt. Hood Meadows. Drag through the next 72 hours to see where rain turns to snow on the mountain, and what that means at each base.\n\nWhat you can check:\n- New snow for 24, 48 and 72 hours, as each resort reports it\n- The forecast snow level drawn on Mt. Hood's own skyline\n- Snow by day, hour by hour temperatures, wind and gusts\n- Which lifts and runs are open\n- Chain rules and pavement on US 26 and OR 35\n- Webcams you can zoom into\n- The latest posts from the resorts\n\nEvery section says where the figure came from and when. If a resort does not report something, the app says so. If a source is down, you see the last report with its date, and it stays on your phone when you lose signal.\n\nNo account, no ads, no tracking.\n\nHood Snowline is unofficial. It is not affiliated with or endorsed by Timberline Lodge, Mt. Hood Meadows, the National Weather Service or ODOT. Conditions change between reports, so check the resort and TripCheck before you go.\n\nForecast data: National Weather Service, and Open-Meteo.com (CC BY 4.0).",
+        "keywords": ["ski", "snowboard", "forecast", "webcam", "powder", "oregon", "conditions", "chains", "mountain", "weather", "report"],
+        "promoText": "New snow, lifts, chain rules and webcams for Mt. Hood in one place.",
+        "releaseNotes": "The first public version.",
+        "supportUrl": "https://fammyfams.github.io/mthood-weather/snowline/",
+        "privacyPolicyUrl": "https://fammyfams.github.io/mthood-weather/snowline-privacy/"
+      }
+    }
+  }
+}

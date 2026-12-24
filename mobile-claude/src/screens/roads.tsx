@@ -1,9 +1,10 @@
 import { StyleSheet, View } from 'react-native';
 import { chainRule, freshness, type ChainRule } from '../derive';
-import { inches, inSentence, Line, OutLink, RESORT_IDS, RESORT_NAME, Section, Source, T } from '../kit';
+import { inches, Line, OutLink, RESORT_IDS, RESORT_NAME, Section, Source, T } from '../kit';
 import type { Snapshot } from '../snapshot';
 import { useReport } from '../store';
 import { GUTTER, useTheme } from '../theme';
+import { stamp } from '../when';
 
 const VERDICT: Record<ChainRule, { text: string; tone: 'hold' | 'good' | 'ink' }> = {
   required: { text: 'Chains required', tone: 'hold' },
@@ -40,7 +41,7 @@ export function Roads({ report }: { report: Snapshot }) {
               <T kind="strong" style={{ color: c.noticeInk }}>{e.impact}</T>
               <T kind="small" style={{ color: c.noticeInk }}>{e.highway}, {e.segment}</T>
               {e.details ? <T kind="small" style={{ color: c.noticeInk }}>{e.details}</T> : null}
-              {e.updatedAt ? <T kind="small" style={{ color: c.noticeInk }}>ODOT updated {inSentence(e.updatedAt, now)}</T> : null}
+              {e.updatedAt ? <T kind="small" style={{ color: c.noticeInk }}>ODOT updated {stamp(e.updatedAt)}</T> : null}
             </View>
           ))}
         </View>
@@ -61,7 +62,7 @@ export function Roads({ report }: { report: Snapshot }) {
               <Line label="Snow at the roadside" value={inches(s.roadsideSnowIn)} />
             </View>
             <T kind="small" tone="muted" style={{ marginTop: 8 }}>
-              {s.updatedAt ? `ODOT updated ${inSentence(s.updatedAt, now)}` : 'ODOT gave no update time.'}
+              {s.updatedAt ? `ODOT updated ${stamp(s.updatedAt)}` : 'ODOT gave no update time.'}
             </T>
           </Section>
         );

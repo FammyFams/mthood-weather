@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { upcoming, snowTotal, liftCounts, liftLine, chainRule, freshness, agoText, snowScale, dayLabel } from './derive.ts';
+import { upcoming, snowTotal, liftCounts, liftLine, chainRule, freshness, agoText } from './derive.ts';
 
 const NOW = Date.parse('2026-12-23T10:30:00.000Z');
 const hour = (time: string, snowIn: number | null = 0) => ({ time, snowIn });
@@ -88,20 +88,4 @@ test('agoText', () => {
   assert.equal(agoText(at(48 * 60), NOW), '2 days ago');
   assert.equal(agoText(null, NOW), 'time unknown');
   assert.equal(agoText('garbage', NOW), 'time unknown');
-});
-
-test('snowScale is shared by both resorts and never smaller than 6 inches', () => {
-  assert.equal(snowScale([1, 2.4, null]), 6);
-  assert.equal(snowScale([]), 6);
-  assert.equal(snowScale([null, null]), 6);
-  assert.equal(snowScale([6.1, 3]), 8);
-  assert.equal(snowScale([11]), 12);
-  assert.equal(snowScale([12]), 12);
-});
-
-test('dayLabel works on calendar dates without shifting the weekday', () => {
-  assert.equal(dayLabel('2026-12-23', '2026-12-23'), 'Today');
-  assert.equal(dayLabel('2026-12-24', '2026-12-23'), 'Thu 24');
-  assert.equal(dayLabel('2026-12-27', '2026-12-23'), 'Sun 27');
-  assert.equal(dayLabel('2027-01-01', '2026-12-31'), 'Fri 1');
 });

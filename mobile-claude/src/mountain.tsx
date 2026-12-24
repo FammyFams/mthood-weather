@@ -6,19 +6,25 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { snowTotal, upcoming } from './derive';
-import { RESORT_IDS, RESORT_NAME, ReportAge, T, tap, TextButton, feet, type ResortId } from './kit';
+import { RESORT_IDS, RESORT_NAME, RefreshButton, ReportAge, T, tap, TextButton, feet, type ResortId } from './kit';
 import { SKYLINE } from './model/skyline';
-import { pacificHour, pacificWeekday, pacificYmd } from './model/units';
+import { pacificHour, pacificYmd } from './model/units';
 import { alignHours, levelMeaning, measuredRange, sharedLevel, skyAt, type Moment } from './mountain-math';
 import type { Snapshot } from './snapshot';
 import { useReport } from './store';
 import { font, GUTTER, useTheme } from './theme';
+import { dayDate } from './when';
 
 const PEAK_H = 236;
 const LON0 = -121.82, LON1 = -121.568, FT0 = 3900, FT1 = 11700;
 const RESORT_LON: Record<ResortId, number> = { timberline: -121.711, meadows: -121.665 };
 const yOf = (ft: number) => PEAK_H - ((ft - FT0) / (FT1 - FT0)) * PEAK_H;
 const xOf = (lon: number, width: number) => ((lon - LON0) / (LON1 - LON0)) * width;
+/** "Thu, Dec 24 at 4 PM", or "today at 4 PM". */
+const hourOf = (time: string, now: number) => {
+  const day = pacificYmd(time), today = pacificYmd(new Date(now));
+  return `${day === today ? 'today' : dayDate(day, today)} at ${pacificHour(time)}`;
+};
 const EASE = { duration: 260, easing: Easing.out(Easing.cubic) };
 
 /**
@@ -41,7 +47,7 @@ export function MountainHero({ report }: { report: Snapshot }) {
   const at = moment ? Math.max(Date.parse(moment.time), index === 0 ? now : 0) : now;
   const sky = skyAt(at);
   const meaning = levelMeaning(RESORT_IDS.map(id => ({ name: RESORT_NAME[id], level: moment?.[id]?.snowLevelFt, base: range[id]?.[0] })));
-  const when = !moment ? '' : index === 0 ? 'right now' : `${pacificYmd(moment.time) === pacificYmd(new Date(now)) ? 'today' : pacificWeekday(moment.time)} at ${pacificHour(moment.time)}`;
+  const when = !moment ? '' : index === 0 ? 'right now' : hourOf(moment.time, now);
   const falling = Math.max(moment?.timberline?.snowIn ?? 0, moment?.meadows?.snowIn ?? 0);
 
   const lineY = level == null ? PEAK_H : Math.min(PEAK_H, Math.max(0, yOf(level)));
@@ -70,7 +76,10 @@ export function MountainHero({ report }: { report: Snapshot }) {
           <Rect width={1} height={1} fill="url(#sky)" />
         </Svg>
         <View style={{ paddingHorizontal: GUTTER }}>
-          <ReportAge color={sky.ink} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <ReportAge color={sky.ink} style={{ flex: 1 }} />
+            <RefreshButton color={sky.ink} />
+          </View>
           <View accessible accessibilityRole="header" accessibilityLabel={level == null ? 'Snow level not in the forecast' : `Forecast snow level about ${level} feet ${when}. ${meaning}`}>
             <T style={{ color: sky.ink, fontFamily: font.figure, fontSize: 52, lineHeight: 56, letterSpacing: -1.2, marginTop: 8, fontVariant: ['tabular-nums'] }}>
               {level == null ? 'No level' : feet(level)}
@@ -178,8 +187,8 @@ function Hours({ moments, index, width, now, onPick }: { moments: Moment[]; inde
   const touch = Gesture.Tap().onBegin(() => last.set(-1)).onEnd(e => track(e.x));
   const head = useAnimatedStyle(() => ({ transform: [{ translateX: withTiming((index + 0.5) * step, { duration: 90 }) }] }));
   const today = pacificYmd(new Date(now));
-  const midnights = moments.flatMap((m, i) => (i > 0 && pacificYmd(m.time) !== pacificYmd(moments[i - 1]!.time) ? [{ i, label: pacificWeekday(m.time) }] : []));
-  const spoken = `${index === 0 ? 'Now' : `${pacificYmd(moments[index]!.time) === today ? 'Today' : pacificWeekday(moments[index]!.time)} ${pacificHour(moments[index]!.time)}`}`;
+  const midnights = moments.flatMap((m, i) => (i > 0 && pacificYmd(m.time) !== pacificYmd(moments[i - 1]!.time) ? [{ i, label: dayDate(pacificYmd(m.time), today) }] : []));
+  const spoken = index === 0 ? 'Now' : hourOf(moments[index]!.time, now);
   return (
     <GestureDetector gesture={Gesture.Exclusive(drag, touch)}>
       <View style={{ marginHorizontal: GUTTER, marginTop: 2, marginBottom: 8, height: STRIP_H + 18 }}
@@ -204,7 +213,7 @@ function Hours({ moments, index, width, now, onPick }: { moments: Moment[]; inde
         </Svg>
         <View style={{ position: 'absolute', top: STRIP_H - 6, left: 0, right: 0, height: 20 }}>
           <T kind="small" tone="muted" maxFontSizeMultiplier={1.2} style={{ position: 'absolute' }}>Now</T>
-          {midnights.filter(({ i }) => i * step > 36 && width - i * step > 30).map(({ i, label }) => (
+          {midnights.filter(({ i }) => i * step > 36 && width - i * step > 76).map(({ i, label }) => (
             <T key={i} kind="small" tone="muted" maxFontSizeMultiplier={1.2} style={{ position: 'absolute', left: i * step + 4 }}>{label}</T>
           ))}
         </View>

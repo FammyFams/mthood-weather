@@ -1,36 +1,48 @@
 import { File, Paths } from 'expo-file-system';
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { readSnapshot, SNAPSHOT_URL, type Snapshot } from './snapshot';
+import { fetchJson } from './live/http';
+import { NEWS_URL, parseNews, type NewsItem } from './live/news';
+import { fold, type Origin, type Report } from './live/pick';
+import { runReaders } from './live/run';
+import { due, type SourceName, type Tries } from './live/schedule';
+import { COLLECTORS } from './model/collectors/index';
+import type { SnapshotBlocks } from './model/schema/snapshot';
+import { readSaved, readSnapshot, SNAPSHOT_URL } from './snapshot';
 
-const EVERY = 5 * 60_000;
+const HOUR = 60 * 60_000;
+/** The slowest reader makes two requests in a row, ten seconds each at most. */
+const READER_TIMEOUT = 25_000;
 const canSave = process.env.EXPO_OS !== 'web';
 // Documents, not Caches: iOS empties Caches when space runs low, and this copy is for the drive up.
-const savedFile = () => new File(Paths.document, 'last-report.json');
+const reportFile = () => new File(Paths.document, 'last-report.json');
+const newsFile = () => new File(Paths.document, 'last-news.json');
 
-async function loadSaved(): Promise<Snapshot | null> {
+export type News = { items: NewsItem[]; checkedAt: string };
+
+async function load<T>(file: File, read: (value: unknown) => T): Promise<T | null> {
   try {
-    const file = savedFile();
-    return file.exists ? readSnapshot(JSON.parse(await file.text()), null, Date.now()) : null;
+    return file.exists ? read(JSON.parse(await file.text())) : null;
   } catch {
     return null;
   }
 }
 
-function save(report: Snapshot) {
+function save(file: File, value: unknown) {
   try {
-    savedFile().write(JSON.stringify(report));
+    file.write(JSON.stringify(value));
   } catch {
-    // The report on screen is still good; the next refresh tries again.
+    // What is on screen is still good; the next refresh tries again.
   }
 }
 
 type Store = {
-  report: Snapshot | null;
+  report: Report | null;
+  news: News | null;
   /** First load has not settled yet, so an empty screen would be a lie. */
   loading: boolean;
   refreshing: boolean;
-  /** The last attempt failed and we are showing the saved copy (or nothing). */
+  /** Nothing could be reached the last time we tried. */
   offline: boolean;
   /** Moves every minute so ages on screen stay true. */
   now: number;
@@ -39,72 +51,112 @@ type Store = {
 const Context = createContext<Store | null>(null);
 
 export function ReportProvider({ children }: { children: ReactNode }) {
-  const [report, setReport] = useState<Snapshot | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
+  const [news, setNews] = useState<News | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const latest = useRef<Snapshot | null>(null);
+  const latest = useRef<Report | null>(null);
   const running = useRef<Promise<void> | null>(null);
-  const lastTry = useRef(0);
+  const tries = useRef<Tries>({});
+  const siteTry = useRef(0);
+  const newsTry = useRef(0);
 
-  const refresh = useCallback(() => {
+  const check = useCallback((asked: boolean) => {
     running.current ??= (async () => {
-      lastTry.current = Date.now();
-      setRefreshing(true);
-      const abort = new AbortController();
-      const deadline = setTimeout(() => abort.abort(), 15_000);
-      try {
-        const response = await fetch(`${SNAPSHOT_URL}?t=${Date.now()}`, { signal: abort.signal });
-        if (!response.ok) throw new Error(String(response.status));
-        const next = readSnapshot(await response.json(), latest.current, Date.now());
-        latest.current = next;
-        setReport(next);
-        setOffline(false);
-        if (canSave) save(next);
-      } catch {
-        setOffline(true);
-      } finally {
-        clearTimeout(deadline);
-        running.current = null;
-        setRefreshing(false);
-        setLoading(false);
+      const started = Date.now();
+      const names = due(tries.current, started, asked);
+      if (names.length === 0) return;
+      const show = (blocks: Partial<SnapshotBlocks>, origin: Origin) => {
+        latest.current = fold(latest.current, blocks, origin, Date.now());
+        setReport(latest.current);
         setNow(Date.now());
-      }
-    })();
+        setLoading(false);
+      };
+      let reached = false;
+      const readSite = async () => {
+        siteTry.current = started;
+        try {
+          show(readSnapshot(await fetchJson(`${SNAPSHOT_URL}?t=${started}`), Date.now()).blocks, 'site');
+          reached = true;
+        } catch {
+          // The website is only a backup. The sources decide what is on screen.
+        }
+      };
+      const readNews = async () => {
+        newsTry.current = started;
+        try {
+          const next = { items: parseNews(await fetchJson(NEWS_URL)), checkedAt: new Date().toISOString() };
+          setNews(next);
+          if (canSave) save(newsFile(), next);
+        } catch {
+          // Old news stays up with its own dates.
+        }
+      };
+
+      setRefreshing(true);
+      const first = siteTry.current === 0;
+      const extra = first ? [readSite()] : [];
+      if (started - newsTry.current >= HOUR) extra.push(readNews());
+      await runReaders(COLLECTORS.filter(c => names.includes(c.name as SourceName)), {
+        now: Date.now,
+        timeoutMs: READER_TIMEOUT,
+        onDone: (name, blocks, ok) => {
+          tries.current[name as SourceName] = { at: started, ok };
+          if (Object.keys(blocks).length === 0) return;
+          reached = true;
+          show(blocks, 'live');
+        },
+      });
+      await Promise.all(extra);
+      if (!first && names.some(name => !tries.current[name]?.ok)) await readSite();
+      setOffline(!reached);
+      if (canSave && reached && latest.current) save(reportFile(), latest.current);
+    })().finally(() => {
+      running.current = null;
+      setRefreshing(false);
+      setLoading(false);
+      setNow(Date.now());
+    });
     return running.current;
   }, []);
 
   useEffect(() => {
     let gone = false;
     void (async () => {
-      const saved = canSave ? await loadSaved() : null;
-      if (gone) return;
-      if (saved && !latest.current) {
+      if (canSave) {
+        const [saved, savedNews] = await Promise.all([
+          load(reportFile(), value => readSaved(value, Date.now())),
+          load(newsFile(), value => value as News),
+        ]);
+        if (gone) return;
         latest.current = saved;
         setReport(saved);
+        setNews(savedNews);
       }
-      await refresh();
+      await check(false);
     })();
     const minute = setInterval(() => {
       if (AppState.currentState !== 'active') return;
       setNow(Date.now());
-      if (Date.now() - lastTry.current >= EVERY) void refresh();
+      void check(false);
     }, 60_000);
     const resumed = AppState.addEventListener('change', state => {
       if (state !== 'active') return;
       setNow(Date.now());
-      if (Date.now() - lastTry.current > 30_000) void refresh();
+      void check(false);
     });
     return () => {
       gone = true;
       clearInterval(minute);
       resumed.remove();
     };
-  }, [refresh]);
+  }, [check]);
 
-  const value = useMemo(() => ({ report, loading, refreshing, offline, now, refresh }),
-    [report, loading, refreshing, offline, now, refresh]);
+  const refresh = useCallback(() => check(true), [check]);
+  const value = useMemo(() => ({ report, news, loading, refreshing, offline, now, refresh }),
+    [report, news, loading, refreshing, offline, now, refresh]);
   return <Context value={value}>{children}</Context>;
 }
 
