@@ -1,0 +1,24 @@
+---
+import Base from '../../layouts/Base.astro';
+const privacy = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}snowline-privacy/`;
+---
+<Base title="Hood Snowline for iPhone" description="Help and contact for Hood Snowline, an unofficial iPhone app for snow, forecast, road and lift conditions on Mt. Hood.">
+  <div class="pt-6 sm:pt-8"><h1 class="display text-[2.25rem] sm:text-[3rem]">Hood Snowline</h1></div>
+  <p class="mt-3 max-w-[72ch]">An iPhone app for checking Mt. Hood before you drive up: snow at Timberline and Mt. Hood Meadows, the forecast, lifts, roads and webcams. It is unofficial and not connected to either resort.</p>
+  <section aria-labelledby="help" class="mt-10 max-w-[72ch]">
+    <h2 id="help" class="display text-[1.75rem]">Help</h2>
+    <h3 class="mt-4 font-semibold">A section says it is an old copy</h3>
+    <p class="mt-1">The app could not reach that source, so it shows the last report it had. Check the time under the section, then tap Refresh.</p>
+    <h3 class="mt-4 font-semibold">A number says Not reported</h3>
+    <p class="mt-1">The resort did not publish that figure. The app never fills in a guess.</p>
+    <h3 class="mt-4 font-semibold">There is no signal on the mountain</h3>
+    <p class="mt-1">The last report stays on your phone with its date and time. Webcams need a connection.</p>
+    <h3 class="mt-4 font-semibold">Before you drive</h3>
+    <p class="mt-1">Conditions change between reports. Check <a href="https://www.tripcheck.com/" rel="noopener">TripCheck</a> and the resort last.</p>
+  </section>
+  <section aria-labelledby="contact" class="mt-10 max-w-[72ch]">
+    <h2 id="contact" class="display text-[1.75rem]">Contact</h2>
+    <p class="mt-3">Questions, problems or corrections: <a href="https://github.com/FammyFams/mthood-weather/issues">open a GitHub issue</a>.</p>
+    <p class="mt-3"><a href={privacy}>Privacy policy</a></p>
+  </section>
+</Base>
