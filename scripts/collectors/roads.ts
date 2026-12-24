@@ -1,6 +1,7 @@
 /** The two TripCheck reporting stations relevant to driving to Mt. Hood. */
 import { z } from 'astro/zod';
 import { fetchText } from '../lib/http.ts';
+import { pacificOffsetMinutes } from '../../src/lib/units.ts';
 import type { CollectResult } from '../../src/lib/envelope.ts';
 import { RoadConditions, RoadEvent, RoadSegment, type RoadConditions as RoadConditionsType } from '../../src/lib/schema/conditions.ts';
 
@@ -146,15 +147,11 @@ export function tripCheckTime(text: string): string | null {
   if ([month, day, year, hour, minute].some((n) => !Number.isFinite(n)) || hour < 1 || hour > 12 || minute > 59) return null;
   if (m[6]?.toUpperCase() === 'PM' && hour !== 12) hour += 12;
   if (m[6]?.toUpperCase() === 'AM' && hour === 12) hour = 0;
-  const target = { year, month, day, hour, minute };
+  const typed = new Date(Date.UTC(year, month - 1, day));
+  const realDay = typed.getUTCMonth() === month - 1 && typed.getUTCDate() === day;
   for (const offset of [-8, -7]) {
     const date = new Date(Date.UTC(year, month - 1, day, hour - offset, minute));
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/Los_Angeles',
-      year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23',
-    }).formatToParts(date);
-    const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-    if (part('year') === target.year && part('month') === target.month && part('day') === target.day && part('hour') === target.hour && part('minute') === target.minute) return date.toISOString();
+    if (realDay && pacificOffsetMinutes(date) === offset * 60) return date.toISOString();
   }
   return null;
 }

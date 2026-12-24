@@ -66,6 +66,17 @@ export function degreesToCompass(deg: N): string | null {
 
 // ---------- Pacific time ----------
 
+/** Minutes from UTC in Oregon at an instant: -420 in daylight time, -480 in standard time. US rules since 2007, no Intl, because phones differ. */
+export function pacificOffsetMinutes(at: Date): number {
+  const year = at.getUTCFullYear();
+  // Day-of-month of the nth Sunday of a UTC month (month is 0-based).
+  const sunday = (month: number, n: number) => 1 + ((7 - new Date(Date.UTC(year, month, 1)).getUTCDay()) % 7) + (n - 1) * 7;
+  const daylightFrom = Date.UTC(year, 2, sunday(2, 2), 10); // Second Sunday of March, 10:00 UTC.
+  const daylightTo = Date.UTC(year, 10, sunday(10, 1), 9); // First Sunday of November, 09:00 UTC.
+  const t = at.getTime();
+  return t >= daylightFrom && t < daylightTo ? -420 : -480;
+}
+
 const fmt = (opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, ...opts });
 const timeFmt = fmt({ hour: 'numeric', minute: '2-digit' });
 const dayFmt = fmt({ weekday: 'short', month: 'short', day: 'numeric' });

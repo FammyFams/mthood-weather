@@ -9,7 +9,7 @@
  */
 import { fetchText } from '../lib/http.ts';
 import { clip, decodeEntities, htmlToParagraphs, htmlToText } from '../lib/text.ts';
-import { parseLooseNumber } from '../../src/lib/units.ts';
+import { parseLooseNumber, pacificOffsetMinutes } from '../../src/lib/units.ts';
 import type { CollectResult } from '../../src/lib/envelope.ts';
 import {
   Cameras,
@@ -38,17 +38,6 @@ export function timberlineStatus(text: string): OpStatus {
 }
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-
-/** UTC offset (minutes) of America/Los_Angeles at a given instant. */
-function pacificOffsetMinutes(at: Date): number {
-  const s = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', timeZoneName: 'shortOffset' })
-    .formatToParts(at)
-    .find((p) => p.type === 'timeZoneName')?.value;
-  const m = s?.match(/GMT([+-]\d+)(?::(\d+))?/);
-  if (!m) return -480;
-  const h = Number(m[1]);
-  return h * 60 + Math.sign(h) * Number(m[2] ?? 0);
-}
 
 /**
  * "December 13, 3:39pm" / "Dec 13, 7:36am" (Pacific, no year) -> ISO instant.

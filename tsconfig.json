@@ -5,6 +5,7 @@
     "**/*"
   ],
   "exclude": [
+    "mobile-claude",
     "dist",
     "node_modules",
     ".taste-skill"
