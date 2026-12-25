@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Columns, useWide } from '../columns';
 import { freshness, upcoming } from '../derive';
 import { feet, inches, Line, OutLink, RESORT_IDS, RESORT_NAME, Section, Segments, Source, T, tap, type ResortId } from '../kit';
 import type { ForecastDay, PointForecast } from '../model/schema/forecast';
@@ -14,20 +15,31 @@ import { dayDate, stamp } from '../when';
 
 export function Forecast({ report }: { report: Snapshot }) {
   const [resort, setResort] = useState<ResortId>('timberline');
+  const wide = useWide();
   return (
-    <>
-      <SnowByDay report={report} />
-      <DayByDay report={report} resort={resort} onResort={setResort} />
-      <Next24 report={report} resort={resort} />
-      <Words report={report} resort={resort} />
-      <FreezingLevel report={report} resort={resort} />
-      <Snotel report={report} />
-    </>
+    <Columns
+      left={
+        <>
+          <SnowByDay report={report} />
+          {wide && <Snotel report={report} />}
+        </>
+      }
+      right={
+        <>
+          <DayByDay report={report} resort={resort} onResort={setResort} />
+          <Next24 report={report} resort={resort} />
+          <Words report={report} resort={resort} />
+          <FreezingLevel report={report} resort={resort} />
+          {!wide && <Snotel report={report} />}
+        </>
+      }
+    />
   );
 }
 
 /** Under each date, both resorts on a photo of that day's weather. */
 function SnowByDay({ report }: { report: Snapshot }) {
+  const wide = useWide();
   const { now } = useReport();
   const today = pacificYmd(new Date(now));
   const forecasts = RESORT_IDS.flatMap(id => {
@@ -56,7 +68,7 @@ function SnowByDay({ report }: { report: Snapshot }) {
             <T kind="label" style={{ marginHorizontal: GUTTER, marginTop: 14, marginBottom: 6 }}>
               {rows.every(r => r.day.complete) ? label : `${label} (part of the day)`}
             </T>
-            <View style={{ gap: 2 }}>
+            <View style={{ gap: 2, marginHorizontal: wide ? GUTTER : 0 }}>
               {(shared ? [rows] : rows.map(r => [r])).map(group => (
                 <Photo key={group[0]?.id} sky={group[0]?.sky ?? null} turn={i}>
                   {group.map(r => <Row key={r.id} {...r} label={label} />)}

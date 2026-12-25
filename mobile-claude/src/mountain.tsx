@@ -7,6 +7,7 @@ import Svg, { Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg
 import { scheduleOnRN } from 'react-native-worklets';
 import { snowTotal, upcoming } from './derive';
 import { RESORT_IDS, RESORT_NAME, RefreshButton, ReportAge, T, tap, TextButton, feet, type ResortId } from './kit';
+import { peakHeight } from './layout';
 import { SKYLINE } from './model/skyline';
 import { pacificHour, pacificYmd } from './model/units';
 import { alignHours, levelMeaning, measuredRange, sharedLevel, skyAt, type Moment } from './mountain-math';
@@ -15,10 +16,9 @@ import { useReport } from './store';
 import { font, GUTTER, useTheme } from './theme';
 import { dayDate } from './when';
 
-const PEAK_H = 236;
 const LON0 = -121.82, LON1 = -121.568, FT0 = 3900, FT1 = 11700;
 const RESORT_LON: Record<ResortId, number> = { timberline: -121.711, meadows: -121.665 };
-const yOf = (ft: number) => PEAK_H - ((ft - FT0) / (FT1 - FT0)) * PEAK_H;
+const yOf = (ft: number, height: number) => height - ((ft - FT0) / (FT1 - FT0)) * height;
 const xOf = (lon: number, width: number) => ((lon - LON0) / (LON1 - LON0)) * width;
 /** "Thu, Dec 24 at 4 PM", or "today at 4 PM". */
 const hourOf = (time: string, now: number) => {
@@ -34,7 +34,8 @@ const EASE = { duration: 260, easing: Easing.out(Easing.cubic) };
 export function MountainHero({ report }: { report: Snapshot }) {
   const c = useTheme();
   const { now } = useReport();
-  const { width } = useWindowDimensions();
+  const { width, height: windowHeight } = useWindowDimensions();
+  const height = peakHeight(width, windowHeight);
   const insets = useSafeAreaInsets();
   const [picked, setPicked] = useState<string | null>(null);
 
@@ -50,16 +51,16 @@ export function MountainHero({ report }: { report: Snapshot }) {
   const when = !moment ? '' : index === 0 ? 'right now' : hourOf(moment.time, now);
   const falling = Math.max(moment?.timberline?.snowIn ?? 0, moment?.meadows?.snowIn ?? 0);
 
-  const lineY = level == null ? PEAK_H : Math.min(PEAK_H, Math.max(0, yOf(level)));
+  const lineY = level == null ? height : Math.min(height, Math.max(0, yOf(level, height)));
   const snowClip = useAnimatedStyle(() => ({ height: withTiming(lineY, EASE) }));
   const lineMove = useAnimatedStyle(() => ({ transform: [{ translateY: withTiming(lineY, EASE) }] }));
 
-  const ridge = SKYLINE.map(([lon, ft], i) => `${i ? 'L' : 'M'}${xOf(lon, width).toFixed(1)} ${yOf(ft).toFixed(1)}`).join('');
-  const ground = `${ridge}L${width} ${PEAK_H}L0 ${PEAK_H}Z`;
+  const ridge = SKYLINE.map(([lon, ft], i) => `${i ? 'L' : 'M'}${xOf(lon, width).toFixed(1)} ${yOf(ft, height).toFixed(1)}`).join('');
+  const ground = `${ridge}L${width} ${height}L0 ${height}Z`;
   // The shaded east faces: every stretch of ridge that falls away to the right.
   const shade = SKYLINE.slice(1).map(([lon, ft], i) => {
     const [lon0, ft0] = SKYLINE[i]!;
-    return ft < ft0 ? `M${xOf(lon0, width)} ${yOf(ft0)}L${xOf(lon, width)} ${yOf(ft)}L${xOf(lon, width) - 26} ${PEAK_H}L${xOf(lon0, width) - 26} ${PEAK_H}Z` : '';
+    return ft < ft0 ? `M${xOf(lon0, width)} ${yOf(ft0, height)}L${xOf(lon, width)} ${yOf(ft, height)}L${xOf(lon, width) - 26} ${height}L${xOf(lon0, width) - 26} ${height}Z` : '';
   }).join('');
 
   return (
@@ -88,14 +89,14 @@ export function MountainHero({ report }: { report: Snapshot }) {
             <T style={{ color: sky.ink }}>{meaning}</T>
           </View>
         </View>
-        <View style={{ height: PEAK_H, marginTop: 6 }} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <Svg width={width} height={PEAK_H} style={{ position: 'absolute' }}>
+        <View style={{ height, marginTop: 6 }} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <Svg width={width} height={height} style={{ position: 'absolute' }}>
             <Path d={ground} fill={sky.night ? '#2b3b3f' : '#6d7d79'} />
             <Path d={shade} fill={sky.night ? '#223135' : '#61716e'} />
           </Svg>
           {level != null && (
             <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' }, snowClip]}>
-              <Svg width={width} height={PEAK_H}>
+              <Svg width={width} height={height}>
                 <Path d={ground} fill={sky.night ? '#c3d3d8' : '#ffffff'} />
                 <Path d={shade} fill={sky.night ? '#a5bac1' : '#dfe9ec'} />
               </Svg>
@@ -104,9 +105,9 @@ export function MountainHero({ report }: { report: Snapshot }) {
           {level != null && level > FT0 && (
             <Animated.View style={[{ position: 'absolute', top: -1, left: 0, right: 0, height: 2, backgroundColor: sky.night ? '#a9d8ea' : '#1f5d7a' }, lineMove]} />
           )}
-          {RESORT_IDS.map(id => <Marker key={id} id={id} range={range[id]} width={width} />)}
+          {RESORT_IDS.map(id => <Marker key={id} id={id} range={range[id]} width={width} height={height} />)}
         </View>
-        <Snowfall amount={falling} width={width} />
+        <Snowfall amount={falling} width={width} height={height} />
       </View>
       {moments.length > 1 && (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48, paddingHorizontal: GUTTER, paddingTop: 4 }}>
@@ -129,10 +130,10 @@ export function MountainHero({ report }: { report: Snapshot }) {
   );
 }
 
-function Marker({ id, range, width }: { id: ResortId; range: [number, number] | null; width: number }) {
+function Marker({ id, range, width, height }: { id: ResortId; range: [number, number] | null; width: number; height: number }) {
   if (!range) return null;
   const x = xOf(RESORT_LON[id], width);
-  const top = yOf(range[1]), bottom = yOf(range[0]);
+  const top = yOf(range[1], height), bottom = yOf(range[0], height);
   const left = id === 'timberline';
   return (
     <>
@@ -227,7 +228,7 @@ function Hours({ moments, index, width, now, onPick }: { moments: Moment[]; inde
 }
 
 /** Flakes only when the forecast hour has snow in it; more snow, more flakes. */
-function Snowfall({ amount, width }: { amount: number; width: number }) {
+function Snowfall({ amount, width, height }: { amount: number; width: number; height: number }) {
   const still = useReducedMotion();
   if (still || amount <= 0) return null;
   const count = Math.min(36, 8 + Math.round(amount * 60));
@@ -239,7 +240,7 @@ function Snowfall({ amount, width }: { amount: number; width: number }) {
           <Animated.View key={i} style={{
             position: 'absolute', left: (i * 0.6180339 % 1) * width, top: -8, width: size, height: size, borderRadius: size / 2,
             backgroundColor: '#ffffff', opacity: 0.85,
-            animationName: { from: { transform: [{ translateY: 0 }, { translateX: 0 }] }, to: { transform: [{ translateY: 460 }, { translateX: 24 - ((i * 13) % 40) }] } },
+            animationName: { from: { transform: [{ translateY: 0 }, { translateX: 0 }] }, to: { transform: [{ translateY: height + 224 }, { translateX: 24 - ((i * 13) % 40) }] } },
             animationDuration: `${7 + ((i * 5) % 6)}s`, animationDelay: `${-((i * 1.7) % 12)}s`,
             animationIterationCount: 'infinite', animationTimingFunction: 'linear',
           }} />

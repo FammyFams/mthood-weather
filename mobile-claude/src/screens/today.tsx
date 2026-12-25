@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { Columns, useWide } from '../columns';
 import { chainRule, freshness, liftLine, snowTotal, upcoming } from '../derive';
 import { openLink, RESORT_IDS, RESORT_NAME, T, tap, type ResortId } from '../kit';
 import { MountainHero } from '../mountain';
@@ -12,13 +13,20 @@ import { LatestNews } from './news';
 const ALERTS_PAGE = 'https://forecast.weather.gov/MapClick.php?lat=45.3311&lon=-121.711';
 
 export function Today({ report }: { report: Snapshot }) {
+  const wide = useWide();
   return (
     <>
       <MountainHero report={report} />
       <Alerts report={report} />
-      <Roads report={report} />
-      <Compare report={report} />
-      <LatestNews report={report} />
+      {wide ? (
+        <Columns left={<Compare report={report} />} right={<><Roads report={report} /><LatestNews report={report} /></>} />
+      ) : (
+        <>
+          <Roads report={report} />
+          <Compare report={report} />
+          <LatestNews report={report} />
+        </>
+      )}
     </>
   );
 }
@@ -77,6 +85,7 @@ function Roads({ report }: { report: Snapshot }) {
 
 function Compare({ report }: { report: Snapshot }) {
   const c = useTheme();
+  const wide = useWide();
   const { now } = useReport();
   const b = report.blocks;
   const snow = (id: ResortId) => b[`report.${id}`]?.data?.snow;
@@ -93,7 +102,7 @@ function Compare({ report }: { report: Snapshot }) {
   ];
   const stale = RESORT_IDS.filter(id => freshness(b[`report.${id}`], now) !== 'fresh');
   return (
-    <View style={{ paddingHorizontal: GUTTER, paddingTop: 30 }}>
+    <View style={{ paddingHorizontal: GUTTER, paddingTop: wide ? 22 : 30 }}>
       <T kind="section" accessibilityRole="header">New snow, last 24 hours</T>
       <View style={{ flexDirection: 'row', gap: 20, marginTop: 10, paddingBottom: 14 }}>
         {RESORT_IDS.map(id => {

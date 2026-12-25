@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { Columns, useWide } from '../columns';
 import { liftLine } from '../derive';
 import type { Block } from '../model/envelope';
 import type { Facility, OpStatus, Operations, ResortReport, SnowReport, StationReading, Trail } from '../model/schema/resort';
@@ -23,7 +24,7 @@ import {
 } from '../kit';
 import type { Snapshot } from '../snapshot';
 import { useReport } from '../store';
-import { useTheme } from '../theme';
+import { GUTTER, useTheme } from '../theme';
 import { stamp } from '../when';
 import { ResortNews } from './news';
 
@@ -43,11 +44,26 @@ function NotInReport({ block }: { block: Block<unknown> | undefined }) {
 export function Resorts({ report }: { report: Snapshot }) {
   const params = useLocalSearchParams<{ id?: string }>();
   const id: ResortId = params.id === 'meadows' ? 'meadows' : 'timberline';
-  const ops = report.blocks[`ops.${id}`];
-  const rep = report.blocks[`report.${id}`];
-  const data = rep?.data;
-  const parks = ops?.data?.parks ?? [];
-  const parking = ops?.data?.parking ?? [];
+  const wide = useWide();
+
+  if (wide) {
+    return (
+      <Columns
+        left={
+          <>
+            <T kind="title" accessibilityRole="header" style={{ paddingHorizontal: GUTTER, paddingTop: 20 }}>{RESORT_NAME.timberline}</T>
+            <Resort report={report} id="timberline" />
+          </>
+        }
+        right={
+          <>
+            <T kind="title" accessibilityRole="header" style={{ paddingHorizontal: GUTTER, paddingTop: 20 }}>{RESORT_NAME.meadows}</T>
+            <Resort report={report} id="meadows" />
+          </>
+        }
+      />
+    );
+  }
 
   return (
     <>
@@ -56,6 +72,20 @@ export function Resorts({ report }: { report: Snapshot }) {
         value={id}
         onChange={next => router.setParams({ id: next })}
       />
+      <Resort report={report} id={id} />
+    </>
+  );
+}
+
+function Resort({ report, id }: { report: Snapshot; id: ResortId }) {
+  const ops = report.blocks[`ops.${id}`];
+  const rep = report.blocks[`report.${id}`];
+  const data = rep?.data;
+  const parks = ops?.data?.parks ?? [];
+  const parking = ops?.data?.parking ?? [];
+
+  return (
+    <>
       <ResortNews report={report} id={id} />
       <Lifts ops={ops?.data ?? null} block={ops} />
       <Snow id={id} snow={data?.snow ?? null} block={rep} />

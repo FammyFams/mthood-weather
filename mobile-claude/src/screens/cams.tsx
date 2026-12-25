@@ -2,11 +2,12 @@ import { Image, type ImageLoadEventData } from 'expo-image';
 import { useIsFocused } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
-import { AppState, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OutLink, Segments, Source, T, TextButton, openLink, tap } from '../kit';
+import { camColumns } from '../layout';
 import type { Block } from '../model/envelope';
 import type { Camera } from '../model/schema/resort';
 import type { Snapshot } from '../snapshot';
@@ -45,6 +46,8 @@ function cameraUri(camera: Camera, stamp: number): string | null {
 }
 
 export function Cams({ report }: { report: Snapshot }) {
+  const { width } = useWindowDimensions();
+  const columns = camColumns(width);
   const { now } = useReport();
   const focused = useIsFocused();
   const [group, setGroup] = useState<Group>('timberline');
@@ -83,6 +86,8 @@ export function Cams({ report }: { report: Snapshot }) {
     cameras = blocks.roads?.data?.cameras;
   }
 
+  const cell = columns > 1 ? Math.floor((width - GUTTER * 2 - 20 * (columns - 1)) / columns) : undefined;
+
   return (
     <View>
       <Segments options={GROUPS} value={group} onChange={setGroup} />
@@ -91,21 +96,40 @@ export function Cams({ report }: { report: Snapshot }) {
           <T tone="muted">These cameras are not in the report right now.</T>
         </View>
       ) : (
-        <View style={{ marginTop: 18, gap: 24 }}>
-          {cameras.map((camera, index) =>
-            httpsUrl(camera.imageUrl) ? (
-              <CameraFrame
-                key={`${group}-${camera.id}`}
-                camera={camera}
-                focused={focused}
-                tick={tick}
-                tickStamp={tickStamp}
-                onOpen={setViewerCamera}
-              />
-            ) : (
-              <LinkOnlyCamera key={`${group}-${camera.id}`} camera={camera} first={index === 0} />
-            ),
-          )}
+        <View
+          style={
+            columns > 1
+              ? {
+                  marginTop: 18,
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  rowGap: 24,
+                  columnGap: 20,
+                  paddingHorizontal: GUTTER,
+                }
+              : { marginTop: 18, gap: 24 }
+          }
+        >
+          {cameras.map((camera, index) => (
+            <View key={`${group}-${camera.id}`} style={{ width: cell }}>
+              {httpsUrl(camera.imageUrl) ? (
+                <CameraFrame
+                  camera={camera}
+                  focused={focused}
+                  tick={tick}
+                  tickStamp={tickStamp}
+                  inset={columns > 1 ? 0 : GUTTER}
+                  onOpen={setViewerCamera}
+                />
+              ) : (
+                <LinkOnlyCamera
+                  camera={camera}
+                  first={index === 0 || columns > 1}
+                  inset={columns > 1 ? 0 : GUTTER}
+                />
+              )}
+            </View>
+          ))}
         </View>
       )}
       <View style={{ paddingHorizontal: GUTTER, paddingTop: 20 }}>
@@ -127,12 +151,14 @@ function CameraFrame({
   focused,
   tick,
   tickStamp,
+  inset,
   onOpen,
 }: {
   camera: Camera;
   focused: boolean;
   tick: number;
   tickStamp: number;
+  inset: number;
   onOpen: (camera: Camera) => void;
 }) {
   const c = useTheme();
@@ -214,7 +240,7 @@ function CameraFrame({
           alignItems: 'baseline',
           justifyContent: 'space-between',
           gap: 12,
-          paddingHorizontal: GUTTER,
+          paddingHorizontal: inset,
           paddingTop: 8,
         }}
       >
@@ -231,12 +257,12 @@ function CameraFrame({
   );
 }
 
-function LinkOnlyCamera({ camera, first }: { camera: Camera; first: boolean }) {
+function LinkOnlyCamera({ camera, first, inset }: { camera: Camera; first: boolean; inset: number }) {
   const c = useTheme();
   return (
     <View
       style={{
-        paddingHorizontal: GUTTER,
+        paddingHorizontal: inset,
         paddingTop: first ? 0 : 16,
         borderTopWidth: first ? 0 : StyleSheet.hairlineWidth,
         borderColor: c.line,

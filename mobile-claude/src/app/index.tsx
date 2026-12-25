@@ -1,7 +1,9 @@
 import { useIsFocused } from 'expo-router/react-navigation';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
+import { useWindowDimensions } from 'react-native';
 import { Scroller, WithReport } from '../kit';
+import { peakHeight } from '../layout';
 import { skyAt } from '../mountain-math';
 import { Today } from '../screens/today';
 import { useReport } from '../store';
@@ -11,11 +13,12 @@ export default function TodayTab() {
   const { report, now } = useReport();
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
+  const { width, height } = useWindowDimensions();
   const [covered, setCovered] = useState(false);
   return (
     <>
       {focused && <StatusBar style={!report || covered ? 'auto' : skyAt(now).ink === '#ffffff' ? 'light' : 'dark'} />}
-      <Scroller top={report ? 0 : insets.top} coverAfter={report ? 330 : 0} onCover={setCovered}>
+      <Scroller top={report ? 0 : insets.top} coverAfter={report ? peakHeight(width, height) + 94 : 0} onCover={setCovered}>
         <WithReport>{r => <Today report={r} />}</WithReport>
       </Scroller>
     </>
