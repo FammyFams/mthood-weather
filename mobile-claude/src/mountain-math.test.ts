@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alignHours, levelMeaning, measuredRange, sharedLevel, skyAt, sunAltitude } from './mountain-math.ts';
+import { alignHours, levelMeaning, measuredRange, sharedLevel, skyAt, snowLine, sunAltitude, yOf } from './mountain-math.ts';
 
 test('sunAltitude matches the published winter sun at Mt. Hood', () => {
   // 2026-12-23: sunrise about 7:47 AM, sunset about 4:29 PM, noon height about 21 degrees.
@@ -50,4 +50,16 @@ test('alignHours pairs by time, not by position', () => {
   const h = (time: string) => ({ time }) as never;
   const rows = alignHours([h('2026-12-23T02:00:00Z'), h('2026-12-23T03:00:00Z')], [h('2026-12-23T03:00:00.000Z'), h('2026-12-23T04:00:00Z')]);
   assert.deepEqual(rows.map(r => [!!r.timberline, !!r.meadows]), [[true, false], [true, true], [false, true]]);
+});
+
+test('the snow line stays in the picture and says which way it left', () => {
+  const at = (ft: number) => snowLine(ft, 264);
+  assert.deepEqual(at(1200), { y: 264, off: 'below' });
+  assert.deepEqual(at(13000), { y: 0, off: 'above' });
+  assert.equal(at(3700).off, null);
+  // This week's levels: under Government Camp, so lower on the picture, but still on it.
+  assert.ok(at(3700).y > yOf(3891, 264) && at(3700).y < 264);
+  assert.ok(at(2300).y < 264);
+  // Between the two bases it is drawn between them.
+  assert.ok(at(5600).y > yOf(5960, 264) && at(5600).y < yOf(5366, 264));
 });

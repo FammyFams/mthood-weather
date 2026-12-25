@@ -1,8 +1,10 @@
 import * as Haptics from 'expo-haptics';
-import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type TextProps } from 'react-native';
+import { useFocusEffect, useScrollToTop } from 'expo-router/react-navigation';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type ScrollViewInstance, type TextProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { CheckBar, RefreshMark } from './checking';
 import { freshness } from './derive';
 import type { Block } from './model/envelope';
 import type { Difficulty, OpStatus } from './model/schema/resort';
@@ -51,14 +53,7 @@ export function RefreshButton({ color }: { color?: string }) {
         void refresh();
       }}
       style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.55 : 1 })}>
-      {refreshing ? (
-        <ActivityIndicator color={stroke} />
-      ) : (
-        <Svg width={24} height={24} viewBox="0 0 24 24" accessible={false}>
-          <Path d="M20 12a8 8 0 1 1-2.34-5.66" stroke={stroke} strokeWidth={2} strokeLinecap="round" fill="none" />
-          <Path d="M17.66 2.5v3.84h-3.84" stroke={stroke} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        </Svg>
-      )}
+      <RefreshMark color={stroke} turning={refreshing} />
     </Pressable>
   );
 }
@@ -75,6 +70,7 @@ export function Screen({ title, children }: { title: string; children: (report: 
       </View>
       <ReportAge style={{ paddingHorizontal: GUTTER, paddingBottom: 14 }} />
       <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.line }} />
+      <CheckBar color={c.link} style={{ marginBottom: -3 }} />
       <WithReport>{children}</WithReport>
     </Scroller>
   );
@@ -90,9 +86,20 @@ export function Scroller({ top = 0, coverAfter = 0, onCover, children }: { top?:
   const [covered, setCovered] = useState(false);
   const { refresh } = useReport();
   const [pulled, setPulled] = useState(false);
+  const scroll = useRef<ScrollViewInstance>(null);
+  useScrollToTop(scroll);
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        scroll.current?.scrollTo({ y: 0, animated: false });
+        setCovered(false);
+        onCover?.(false);
+      };
+    }, [onCover])
+  );
   return (
     <View style={{ flex: 1, backgroundColor: c.ground }}>
-      <ScrollView style={{ flex: 1 }} contentInsetAdjustmentBehavior="never" scrollEventThrottle={32}
+      <ScrollView ref={scroll} style={{ flex: 1 }} contentInsetAdjustmentBehavior="never" scrollEventThrottle={32}
         onScroll={e => {
           const next = e.nativeEvent.contentOffset.y > coverAfter;
           if (next === covered) return;
@@ -127,13 +134,13 @@ export function WithReport({ children }: { children: (report: Snapshot) => React
 }
 
 export function ReportAge({ style, color }: { style?: TextProps['style']; color?: string }) {
-  const { report, offline, now } = useReport();
+  const { report, offline, refreshing, now } = useReport();
   if (!report) return null;
   const age = stampAgo(report.generatedAt, now);
   const old = now - Date.parse(report.generatedAt) > 90 * 60_000;
   return (
-    <T kind="small" tone={offline || old ? 'hold' : 'muted'} accessibilityLiveRegion="polite" style={[style, color ? { color } : null]}>
-      {offline ? `No connection. Saved report from ${age}` : old ? `Last good report ${age}` : `Checked ${age}`}
+    <T kind="small" tone={!refreshing && (offline || old) ? 'hold' : 'muted'} accessibilityLiveRegion="polite" style={[style, color ? { color } : null]}>
+      {refreshing ? 'Checking the mountain…' : offline ? `No connection. Saved report from ${age}` : old ? `Last good report ${age}` : `Checked ${age}`}
     </T>
   );
 }

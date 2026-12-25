@@ -5,31 +5,35 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
+import { CheckBar } from './checking';
 import { snowTotal, upcoming } from './derive';
 import { RESORT_IDS, RESORT_NAME, RefreshButton, ReportAge, T, tap, TextButton, feet, type ResortId } from './kit';
 import { peakHeight } from './layout';
 import { SKYLINE } from './model/skyline';
 import { pacificHour, pacificYmd } from './model/units';
-import { alignHours, levelMeaning, measuredRange, sharedLevel, skyAt, type Moment } from './mountain-math';
+import { alignHours, levelMeaning, measuredRange, sharedLevel, skyAt, snowLine, yOf, type Moment } from './mountain-math';
 import type { Snapshot } from './snapshot';
 import { useReport } from './store';
 import { font, GUTTER, useTheme } from './theme';
 import { dayDate } from './when';
 
-const LON0 = -121.82, LON1 = -121.568, FT0 = 3900, FT1 = 11700;
+const LON0 = -121.82, LON1 = -121.568;
 const RESORT_LON: Record<ResortId, number> = { timberline: -121.711, meadows: -121.665 };
-const yOf = (ft: number, height: number) => height - ((ft - FT0) / (FT1 - FT0)) * height;
+/** The town on US 26, at the elevation the U.S. Geological Survey gives. */
+const TOWN = { name: 'Government Camp', lon: -121.7525, ft: 3891 };
 const xOf = (lon: number, width: number) => ((lon - LON0) / (LON1 - LON0)) * width;
 /** "Thu, Dec 24 at 4 PM", or "today at 4 PM". */
 const hourOf = (time: string, now: number) => {
   const day = pacificYmd(time), today = pacificYmd(new Date(now));
   return `${day === today ? 'today' : dayDate(day, today)} at ${pacificHour(time)}`;
 };
+/** The one bright line in the picture, the same day and night so it always reads as the snow line. */
+const LINE = '#38aee3', TAG_H = 38;
 const EASE = { duration: 260, easing: Easing.out(Easing.cubic) };
 
 /**
  * The app's one picture. Mt. Hood's real south skyline, both resorts at the elevations they
- * publish, and the forecast snow level across it. Drag the hours and the line moves.
+ * publish, Government Camp, and the forecast snow level across it. Drag the hours and the line moves.
  */
 export function MountainHero({ report }: { report: Snapshot }) {
   const c = useTheme();
@@ -51,9 +55,12 @@ export function MountainHero({ report }: { report: Snapshot }) {
   const when = !moment ? '' : index === 0 ? 'right now' : hourOf(moment.time, now);
   const falling = Math.max(moment?.timberline?.snowIn ?? 0, moment?.meadows?.snowIn ?? 0);
 
-  const lineY = level == null ? height : Math.min(height, Math.max(0, yOf(level, height)));
+  const line = level == null ? null : snowLine(level, height);
+  const lineY = line?.y ?? height;
+  const tagY = Math.min(height - TAG_H, Math.max(0, lineY - TAG_H / 2));
   const snowClip = useAnimatedStyle(() => ({ height: withTiming(lineY, EASE) }));
   const lineMove = useAnimatedStyle(() => ({ transform: [{ translateY: withTiming(lineY, EASE) }] }));
+  const tagMove = useAnimatedStyle(() => ({ transform: [{ translateY: withTiming(tagY, EASE) }] }));
 
   const ridge = SKYLINE.map(([lon, ft], i) => `${i ? 'L' : 'M'}${xOf(lon, width).toFixed(1)} ${yOf(ft, height).toFixed(1)}`).join('');
   const ground = `${ridge}L${width} ${height}L0 ${height}Z`;
@@ -81,6 +88,7 @@ export function MountainHero({ report }: { report: Snapshot }) {
             <ReportAge color={sky.ink} style={{ flex: 1 }} />
             <RefreshButton color={sky.ink} />
           </View>
+          <CheckBar color={sky.ink} style={{ marginBottom: -3 }} />
           <View accessible accessibilityRole="header" accessibilityLabel={level == null ? 'Snow level not in the forecast' : `Forecast snow level about ${level} feet ${when}. ${meaning}`}>
             <T style={{ color: sky.ink, fontFamily: font.figure, fontSize: 52, lineHeight: 56, letterSpacing: -1.2, marginTop: 8, fontVariant: ['tabular-nums'] }}>
               {level == null ? 'No level' : feet(level)}
@@ -102,10 +110,17 @@ export function MountainHero({ report }: { report: Snapshot }) {
               </Svg>
             </Animated.View>
           )}
-          {level != null && level > FT0 && (
-            <Animated.View style={[{ position: 'absolute', top: -1, left: 0, right: 0, height: 2, backgroundColor: sky.night ? '#a9d8ea' : '#1f5d7a' }, lineMove]} />
+          {line && !line.off && (
+            <Animated.View style={[{ position: 'absolute', top: -1.5, left: 0, right: 0, height: 3, backgroundColor: LINE }, lineMove]} />
           )}
-          {RESORT_IDS.map(id => <Marker key={id} id={id} range={range[id]} width={width} height={height} />)}
+          <Marker name={TOWN.name} lon={TOWN.lon} range={[TOWN.ft, TOWN.ft]} width={width} height={height} />
+          {RESORT_IDS.map(id => <Marker key={id} name={RESORT_NAME[id]} lon={RESORT_LON[id]} range={range[id]} left={id === 'timberline'} width={width} height={height} />)}
+          {line && level != null && (
+            <Animated.View style={[{ position: 'absolute', top: 0, right: 0, height: TAG_H, justifyContent: 'center', paddingLeft: 7, paddingRight: 8, backgroundColor: LINE, borderTopLeftRadius: 5, borderBottomLeftRadius: 5 }, tagMove]}>
+              <T kind="label" maxFontSizeMultiplier={1} style={{ color: '#0c1315', fontSize: 14, lineHeight: 17 }}>Snow line</T>
+              <T maxFontSizeMultiplier={1} style={{ color: '#0c1315', fontFamily: font.body, fontSize: 12, lineHeight: 15 }}>{line.off === 'below' ? '↓ ' : line.off === 'above' ? '↑ ' : ''}{feet(level)}</T>
+            </Animated.View>
+          )}
         </View>
         <Snowfall amount={falling} width={width} height={height} />
       </View>
@@ -130,16 +145,15 @@ export function MountainHero({ report }: { report: Snapshot }) {
   );
 }
 
-function Marker({ id, range, width, height }: { id: ResortId; range: [number, number] | null; width: number; height: number }) {
+function Marker({ name, lon, range, left = false, width, height }: { name: string; lon: number; range: [number, number] | null; left?: boolean; width: number; height: number }) {
   if (!range) return null;
-  const x = xOf(RESORT_LON[id], width);
+  const x = xOf(lon, width);
   const top = yOf(range[1], height), bottom = yOf(range[0], height);
-  const left = id === 'timberline';
   return (
     <>
       <View style={{ position: 'absolute', left: x - 5, top: top - 4, width: 10, height: Math.max(8, bottom - top + 8), borderRadius: 5, backgroundColor: '#172022', borderWidth: 2, borderColor: '#ffffff' }} />
       <View style={{ position: 'absolute', top: bottom - 20, ...(left ? { right: width - x + 10 } : { left: x + 10 }), backgroundColor: '#172022', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5 }}>
-        <T kind="label" maxFontSizeMultiplier={1.2} style={{ color: '#ffffff', textAlign: left ? 'right' : 'left' }}>{RESORT_NAME[id]}</T>
+        <T kind="label" maxFontSizeMultiplier={1.2} style={{ color: '#ffffff', textAlign: left ? 'right' : 'left' }}>{name}</T>
         <T maxFontSizeMultiplier={1.2} style={{ color: '#ffffff', fontFamily: font.body, fontSize: 12, lineHeight: 15, textAlign: left ? 'right' : 'left' }}>{feet(range[0])}</T>
       </View>
     </>

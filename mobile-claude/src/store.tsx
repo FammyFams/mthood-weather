@@ -13,6 +13,8 @@ import { readSaved, readSnapshot, SNAPSHOT_URL } from './snapshot';
 const HOUR = 60 * 60_000;
 /** The slowest reader makes two requests in a row, ten seconds each at most. */
 const READER_TIMEOUT = 25_000;
+/** A refresh stays on screen at least this long, so an instant one still looks like it did something. */
+export const SHOW_MS = 2800;
 const canSave = process.env.EXPO_OS !== 'web';
 // Documents, not Caches: iOS empties Caches when space runs low, and this copy is for the drive up.
 const reportFile = () => new File(Paths.document, 'last-report.json');
@@ -59,6 +61,7 @@ export function ReportProvider({ children }: { children: ReactNode }) {
   const [now, setNow] = useState(() => Date.now());
   const latest = useRef<Report | null>(null);
   const running = useRef<Promise<void> | null>(null);
+  const showing = useRef<Promise<void> | null>(null);
   const tries = useRef<Tries>({});
   const siteTry = useRef(0);
   const newsTry = useRef(0);
@@ -95,7 +98,6 @@ export function ReportProvider({ children }: { children: ReactNode }) {
         }
       };
 
-      setRefreshing(true);
       const first = siteTry.current === 0;
       const extra = first ? [readSite()] : [];
       if (started - newsTry.current >= HOUR) extra.push(readNews());
@@ -115,12 +117,23 @@ export function ReportProvider({ children }: { children: ReactNode }) {
       if (canSave && reached && latest.current) save(reportFile(), latest.current);
     })().finally(() => {
       running.current = null;
-      setRefreshing(false);
       setLoading(false);
       setNow(Date.now());
     });
     return running.current;
   }, []);
+
+  /** A check the person can see. The one-a-minute checks stay quiet. */
+  const checkInView = useCallback((asked: boolean) => {
+    setRefreshing(true);
+    showing.current ??= Promise.all([check(asked), new Promise(done => setTimeout(done, SHOW_MS))])
+      .then(() => undefined)
+      .finally(() => {
+        showing.current = null;
+        setRefreshing(false);
+      });
+    return showing.current;
+  }, [check]);
 
   useEffect(() => {
     let gone = false;
@@ -135,7 +148,7 @@ export function ReportProvider({ children }: { children: ReactNode }) {
         setReport(saved);
         setNews(savedNews);
       }
-      await check(false);
+      await checkInView(false);
     })();
     const minute = setInterval(() => {
       if (AppState.currentState !== 'active') return;
@@ -145,16 +158,16 @@ export function ReportProvider({ children }: { children: ReactNode }) {
     const resumed = AppState.addEventListener('change', state => {
       if (state !== 'active') return;
       setNow(Date.now());
-      void check(false);
+      if (due(tries.current, Date.now(), false).length > 0) void checkInView(false);
     });
     return () => {
       gone = true;
       clearInterval(minute);
       resumed.remove();
     };
-  }, [check]);
+  }, [check, checkInView]);
 
-  const refresh = useCallback(() => check(true), [check]);
+  const refresh = useCallback(() => checkInView(true), [checkInView]);
   const value = useMemo(() => ({ report, news, loading, refreshing, offline, now, refresh }),
     [report, news, loading, refreshing, offline, now, refresh]);
   return <Context value={value}>{children}</Context>;

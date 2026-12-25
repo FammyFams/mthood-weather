@@ -48,6 +48,17 @@ export function sharedLevel(levels: (number | null | undefined)[]): number | nul
   return known.length ? Math.round(known.reduce((a, b) => a + b, 0) / known.length / 100) * 100 : null;
 }
 
+/** Bottom and top of the picture in feet. The bottom is well below the foot of the mountain, because winter snow levels are. */
+export const FLOOR_FT = 2000, TOP_FT = 11700;
+
+/** Points from the top of a picture `height` tall. */
+export const yOf = (ft: number, height: number) => height - ((ft - FLOOR_FT) / (TOP_FT - FLOOR_FT)) * height;
+
+/** Where the snow line is drawn. Outside the picture it waits at the edge and `off` says which way it went. */
+export function snowLine(level: number, height: number): { y: number; off: 'above' | 'below' | null } {
+  return { y: Math.min(height, Math.max(0, yOf(level, height))), off: level > TOP_FT ? 'above' : level < FLOOR_FT ? 'below' : null };
+}
+
 /** Lowest and highest places the resort itself publishes a reading for. */
 export function measuredRange(report: ResortReport | null | undefined): [number, number] | null {
   const ft = [...(report?.stations ?? []), ...(report?.snow.depths ?? [])].map(p => p.elevationFt).filter((v): v is number => v != null);
